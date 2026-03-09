@@ -3,16 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>Travel Agent 8-bit</title>
+<title>Travel Agent</title>
 <style>
-  /* Font loaded async below */
-
   * { margin: 0; padding: 0; box-sizing: border-box; }
-
   body {
-    background: #1a1a2e;
-    font-family: 'Press Start 2P', 'Courier New', monospace;
-    color: #e0e0e0;
+    background: #000;
     overflow: hidden;
     touch-action: manipulation;
     -webkit-user-select: none;
@@ -20,13 +15,14 @@
     height: 100vh;
     width: 100vw;
   }
-
   canvas {
     display: block;
-    width: 100vw;
-    height: 100vh;
     image-rendering: pixelated;
     image-rendering: crisp-edges;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
   }
 </style>
 </head>
@@ -34,742 +30,736 @@
 <canvas id="game"></canvas>
 
 <script>
-// Load font async - don't block rendering
-const fontLink = document.createElement('link');
-fontLink.href = 'https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap';
-fontLink.rel = 'stylesheet';
-document.head.appendChild(fontLink);
-</script>
+// ═══════════════════════════════════════════
+// ZELDA-STYLE 8-BIT TRAVEL AGENT
+// Game runs at 160x144 (Game Boy resolution)
+// then scaled up to fill screen
+// ═══════════════════════════════════════════
 
-<script>
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 
-// Hi-DPI support
-const dpr = window.devicePixelRatio || 1;
-let W, H, SCALE;
+// Native resolution (Game Boy style)
+const GW = 160;
+const GH = 144;
+canvas.width = GW;
+canvas.height = GH;
 
+// Scale to fit screen
 function resize() {
-  W = window.innerWidth;
-  H = window.innerHeight;
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  canvas.style.width = W + 'px';
-  canvas.style.height = H + 'px';
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  SCALE = Math.min(W, H) / 220;
+  const scale = Math.min(
+    window.innerWidth / GW,
+    window.innerHeight / GH
+  );
+  canvas.style.width = Math.floor(GW * scale) + 'px';
+  canvas.style.height = Math.floor(GH * scale) + 'px';
 }
 resize();
 window.addEventListener('resize', resize);
 
-// ═══════════════════════════════════════
-// COLORS
-// ═══════════════════════════════════════
-const C = {
-  bg: '#1a1a2e',
-  sky: '#16213e',
-  ground: '#2d6a4f',
-  groundDark: '#1b4332',
-  skin: '#ffb347',
-  hat: '#e63946',
-  shirt: '#457b9d',
-  pants: '#264653',
-  shoes: '#1d3557',
-  eye: '#1d3557',
-  white: '#f1faee',
-  gold: '#ffd60a',
-  accent: '#e63946',
-  textBg: '#0f3460',
-  cloud: '#a8dadc',
-  sea: '#219ebc',
-  seaDark: '#0077b6',
-  sand: '#e9c46a',
-  sandDark: '#d4a843',
-  plane: '#f1faee',
-  planeWing: '#a8dadc',
-  house: '#e76f51',
-  houseRoof: '#9b2226',
-  star: '#ffd60a',
+// ═══════════════════════════════════════════
+// NES-INSPIRED PALETTE
+// ═══════════════════════════════════════════
+const PAL = {
+  black: '#0f0f23',
+  dark: '#1a1a2e',
+  bg: '#2b6b3e',        // grass green
+  bgLight: '#3e8948',   // light grass
+  bgDark: '#1e5028',    // dark grass
+  sand: '#e8c170',      // sand/beach
+  sandDark: '#c8a050',
+  water: '#3978a8',     // water
+  waterLight: '#4a9cc9',
+  waterDark: '#285880',
+  skin: '#f8b878',
+  skinDark: '#d89048',
+  hair: '#a83030',      // red hair
+  shirt: '#3070d0',     // blue shirt
+  shirtDark: '#2050a0',
+  pants: '#504830',
+  shoes: '#382818',
+  white: '#f8f8f0',
+  gray: '#a0a0a0',
+  red: '#d03030',
+  gold: '#f8d830',
+  goldDark: '#c8a020',
+  textBg: '#181030',
+  textBorder: '#f8d830',
+  tree: '#1e5028',
+  treeTrunk: '#705030',
+  roof: '#c04040',
+  wall: '#e8c898',
+  path: '#c8a870',
+  pathDark: '#a08850',
 };
 
-// ═══════════════════════════════════════
-// AGENT STATE
-// ═══════════════════════════════════════
-const agent = {
-  x: 0, y: 0,
-  frame: 0,
-  facing: 1, // 1=right, -1=left
-  state: 'idle', // idle, walking, searching, celebrating
-  targetX: 0,
-  bobY: 0,
-  tapReaction: 0,
-  tapScale: 1,
-  blinkTimer: 0,
-  isBlinking: false,
-  speechBubble: '',
-  speechTimer: 0,
-  hearts: [],
+// ═══════════════════════════════════════════
+// SPRITE DATA (pixel art as arrays)
+// Each sprite is an array of rows, each row is a string
+// where each char maps to a color
+// ═══════════════════════════════════════════
+
+const SPRITE_COLORS = {
+  '.': null,           // transparent
+  'S': PAL.skin,
+  's': PAL.skinDark,
+  'H': PAL.hair,
+  'h': PAL.red,
+  'B': PAL.shirt,
+  'b': PAL.shirtDark,
+  'P': PAL.pants,
+  'p': PAL.shoes,
+  'W': PAL.white,
+  'E': PAL.black,
+  'G': PAL.gold,
+  'g': PAL.goldDark,
 };
 
-// ═══════════════════════════════════════
-// SEARCH STATUS
-// ═══════════════════════════════════════
-const status = {
-  phase: 'idle', // idle, searching_flights, searching_accommodation, done
-  phaseIndex: 0,
-  progress: 0,
-  flights: [],
-  accommodation: [],
-  message: 'Ating pentru a începe!',
-  subMessage: '',
-  particles: [],
-  stars: [],
-  planes: [],
-  clouds: [],
-};
-
-// Generate stars
-for (let i = 0; i < 40; i++) {
-  status.stars.push({
-    x: Math.random() * 400,
-    y: Math.random() * 150,
-    size: Math.random() * 2 + 0.5,
-    twinkle: Math.random() * Math.PI * 2,
-    speed: Math.random() * 2 + 1,
-  });
-}
-
-// Generate clouds
-for (let i = 0; i < 5; i++) {
-  status.clouds.push({
-    x: Math.random() * 500 - 50,
-    y: 30 + Math.random() * 80,
-    w: 40 + Math.random() * 30,
-    speed: 0.2 + Math.random() * 0.3,
-  });
-}
-
-// ═══════════════════════════════════════
-// PIXEL DRAWING HELPERS
-// ═══════════════════════════════════════
-function px(x, y, w, h, color) {
-  ctx.fillStyle = color;
-  ctx.fillRect(Math.round(x), Math.round(y), w, h);
-}
-
-function drawPixelRect(x, y, w, h, color, borderColor) {
-  if (borderColor) {
-    px(x-1, y-1, w+2, h+2, borderColor);
-  }
-  px(x, y, w, h, color);
-}
-
-// ═══════════════════════════════════════
-// DRAW AGENT (16x24 pixel character)
-// ═══════════════════════════════════════
-function drawAgent(x, y, scale) {
-  const s = 3 * scale * SCALE;
-  const bobOffset = Math.sin(agent.bobY) * 2 * scale;
-  const walkOffset = agent.state === 'walking' ? Math.sin(agent.frame * 0.3) * 3 * scale : 0;
-  const tapBounce = Math.sin(agent.tapReaction * 0.5) * agent.tapReaction * 0.3;
-
-  const ay = y + bobOffset - tapBounce;
-  const f = agent.facing;
-
-  ctx.save();
-  ctx.translate(x, ay);
-  ctx.scale(agent.tapScale, agent.tapScale);
-  ctx.translate(-x, -ay);
-
-  // Shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ctx.beginPath();
-  ctx.ellipse(x, y + 12*s, 5*s, 2*s, 0, 0, Math.PI*2);
-  ctx.fill();
-
-  // Legs (animated when walking)
-  const legSpread = agent.state === 'walking' ? Math.sin(agent.frame * 0.3) * 2 * s : 0;
-  px(x - 2*s + (f > 0 ? 0 : -s), ay + 8*s + legSpread, 2*s, 4*s, C.pants);
-  px(x + (f > 0 ? s : 0), ay + 8*s - legSpread, 2*s, 4*s, C.pants);
-
-  // Shoes
-  px(x - 2*s + (f > 0 ? 0 : -s), ay + 11*s + legSpread, 3*s, s, C.shoes);
-  px(x + (f > 0 ? s : 0), ay + 11*s - legSpread, 3*s, s, C.shoes);
-
-  // Body
-  px(x - 3*s, ay + 2*s, 6*s, 6*s, C.shirt);
-
-  // Arms
-  const armSwing = agent.state === 'walking' ? Math.sin(agent.frame * 0.3) * 3 * s : 0;
-  if (agent.state === 'searching') {
-    // One arm up with magnifying glass
-    px(x + (f > 0 ? 3*s : -4*s), ay + s + Math.sin(agent.frame * 0.1) * s, s, 4*s, C.skin);
-    // Magnifying glass
-    ctx.strokeStyle = C.gold;
-    ctx.lineWidth = s * 0.8;
-    ctx.beginPath();
-    ctx.arc(x + (f > 0 ? 4*s : -5*s), ay - s + Math.sin(agent.frame * 0.1) * s, 2*s, 0, Math.PI*2);
-    ctx.stroke();
-    // Other arm
-    px(x + (f > 0 ? -4*s : 3*s), ay + 3*s, s, 4*s, C.skin);
-  } else if (agent.state === 'celebrating') {
-    // Both arms up
-    px(x - 4*s, ay - s + Math.sin(agent.frame * 0.2) * s, s, 4*s, C.skin);
-    px(x + 3*s, ay - s - Math.sin(agent.frame * 0.2) * s, s, 4*s, C.skin);
-  } else {
-    px(x - 4*s, ay + 3*s + armSwing, s, 4*s, C.skin);
-    px(x + 3*s, ay + 3*s - armSwing, s, 4*s, C.skin);
-  }
-
-  // Head
-  px(x - 3*s, ay - 4*s, 6*s, 6*s, C.skin);
-
-  // Hat
-  px(x - 4*s, ay - 5*s, 8*s, 2*s, C.hat);
-  px(x - 3*s, ay - 7*s, 6*s, 2*s, C.hat);
-
-  // Eyes
-  if (!agent.isBlinking) {
-    px(x + (f > 0 ? s : -3*s), ay - 2*s, s, 2*s, C.eye);
-    px(x + (f > 0 ? -2*s : s), ay - 2*s, s, 2*s, C.eye);
-    // Eye shine
-    px(x + (f > 0 ? s : -3*s), ay - 2*s, s*0.5, s*0.5, C.white);
-    px(x + (f > 0 ? -2*s : s), ay - 2*s, s*0.5, s*0.5, C.white);
-  } else {
-    px(x + (f > 0 ? s : -3*s), ay - s, 2*s, s*0.5, C.eye);
-    px(x + (f > 0 ? -2*s : s), ay - s, 2*s, s*0.5, C.eye);
-  }
-
-  // Mouth
-  if (agent.state === 'celebrating') {
-    px(x - s, ay + s, 2*s, s, C.accent);
-  } else if (agent.tapReaction > 0) {
-    // Surprised mouth
-    px(x - 0.5*s, ay + 0.5*s, s, s, C.accent);
-  } else {
-    px(x - s, ay + s, 2*s, s*0.5, C.accent);
-  }
-
-  ctx.restore();
-
-  // Speech bubble
-  if (agent.speechTimer > 0) {
-    drawSpeechBubble(x, ay - 12*s, agent.speechBubble);
-  }
-
-  // Hearts from tap
-  agent.hearts = agent.hearts.filter(h => h.life > 0);
-  agent.hearts.forEach(h => {
-    ctx.globalAlpha = h.life / 30;
-    ctx.fillStyle = C.accent;
-    ctx.font = `${12 * SCALE}px 'Press Start 2P'`;
-    ctx.fillText('♥', x + h.x, ay - 10*s + h.y);
-    ctx.globalAlpha = 1;
-    h.y -= 1.5;
-    h.x += h.vx;
-    h.life--;
-  });
-}
-
-function drawSpeechBubble(x, y, text) {
-  const fontSize = Math.max(7, 8 * SCALE);
-  ctx.font = `${fontSize}px 'Press Start 2P'`;
-  const lines = text.split('\n');
-  const maxW = Math.max(...lines.map(l => ctx.measureText(l).width));
-  const padding = 8 * SCALE;
-  const lineH = fontSize * 1.5;
-  const bw = maxW + padding * 2;
-  const bh = lines.length * lineH + padding * 2;
-  const bx = x - bw / 2;
-  const by = y - bh;
-
-  // Bubble bg
-  px(bx, by, bw, bh, C.textBg);
-  px(bx - 1, by - 1, bw + 2, bh + 2, 'rgba(255,255,255,0.1)');
-
-  // Triangle pointer
-  ctx.fillStyle = C.textBg;
-  ctx.beginPath();
-  ctx.moveTo(x - 5*SCALE, by + bh);
-  ctx.lineTo(x, by + bh + 6*SCALE);
-  ctx.lineTo(x + 5*SCALE, by + bh);
-  ctx.fill();
-
-  // Text
-  ctx.fillStyle = C.white;
-  lines.forEach((line, i) => {
-    ctx.fillText(line, bx + padding, by + padding + fontSize + i * lineH);
-  });
-}
-
-// ═══════════════════════════════════════
-// DRAW SCENE
-// ═══════════════════════════════════════
-function drawBackground() {
-  // Sky gradient
-  const grad = ctx.createLinearGradient(0, 0, 0, H * 0.7);
-  grad.addColorStop(0, '#0f0f23');
-  grad.addColorStop(0.5, '#16213e');
-  grad.addColorStop(1, '#1a1a2e');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H * 0.7);
-
-  // Stars
-  status.stars.forEach(s => {
-    const twinkle = Math.sin(s.twinkle) * 0.5 + 0.5;
-    ctx.globalAlpha = twinkle * 0.8 + 0.2;
-    ctx.fillStyle = C.star;
-    const sz = s.size * SCALE;
-    px(s.x * SCALE, s.y * SCALE, sz, sz, C.star);
-    s.twinkle += 0.02 * s.speed;
-  });
-  ctx.globalAlpha = 1;
-
-  // Clouds
-  status.clouds.forEach(c => {
-    ctx.globalAlpha = 0.15;
-    const cx = c.x * SCALE;
-    const cy = c.y * SCALE;
-    const cw = c.w * SCALE;
-    px(cx, cy, cw, 10*SCALE, C.cloud);
-    px(cx + 5*SCALE, cy - 5*SCALE, cw * 0.7, 10*SCALE, C.cloud);
-    px(cx + 15*SCALE, cy - 8*SCALE, cw * 0.4, 8*SCALE, C.cloud);
-    c.x += c.speed;
-    if (c.x > 400) c.x = -80;
-  });
-  ctx.globalAlpha = 1;
-
-  // Sea
-  const seaY = H * 0.65;
-  const seaGrad = ctx.createLinearGradient(0, seaY, 0, H * 0.8);
-  seaGrad.addColorStop(0, C.sea);
-  seaGrad.addColorStop(1, C.seaDark);
-  ctx.fillStyle = seaGrad;
-  ctx.fillRect(0, seaY, W, H * 0.15);
-
-  // Waves
-  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
-  ctx.lineWidth = 2 * SCALE;
-  for (let i = 0; i < 5; i++) {
-    ctx.beginPath();
-    const wy = seaY + (i + 1) * 8 * SCALE;
-    for (let x = 0; x < W; x += 4) {
-      ctx.lineTo(x, wy + Math.sin((x + agent.frame * 2 + i * 50) * 0.02) * 3 * SCALE);
-    }
-    ctx.stroke();
-  }
-
-  // Beach/sand
-  const sandY = H * 0.78;
-  const sandGrad = ctx.createLinearGradient(0, sandY, 0, H);
-  sandGrad.addColorStop(0, C.sand);
-  sandGrad.addColorStop(0.3, C.sandDark);
-  sandGrad.addColorStop(1, C.groundDark);
-  ctx.fillStyle = sandGrad;
-  ctx.fillRect(0, sandY, W, H * 0.22);
-
-  // Palm trees
-  drawPalmTree(W * 0.1, sandY + 5*SCALE, 0.8);
-  drawPalmTree(W * 0.85, sandY + 8*SCALE, 0.6);
-}
-
-function drawPalmTree(x, y, scale) {
-  const s = scale * SCALE;
-  // Trunk
-  ctx.fillStyle = '#8B6914';
-  for (let i = 0; i < 8; i++) {
-    px(x - 2*s + Math.sin(i * 0.3) * s, y - i * 8*s, 4*s, 9*s, '#8B6914');
-  }
-  // Leaves
-  const leafY = y - 64*s;
-  ctx.fillStyle = '#2d6a4f';
-  for (let angle = 0; angle < 6; angle++) {
-    const a = (angle / 6) * Math.PI * 2 + Math.sin(agent.frame * 0.02) * 0.1;
-    const lx = Math.cos(a) * 25 * s;
-    const ly = Math.sin(a) * 12 * s;
-    ctx.beginPath();
-    ctx.ellipse(x + lx, leafY + ly, 18*s, 4*s, a, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Coconuts
-  px(x - 2*s, leafY + 2*s, 4*s, 4*s, '#8B4513');
-  px(x + 3*s, leafY + 4*s, 3*s, 3*s, '#8B4513');
-}
-
-// ═══════════════════════════════════════
-// DRAW PLANES (animated)
-// ═══════════════════════════════════════
-function drawPlanes() {
-  status.planes.forEach(p => {
-    const px1 = p.x * SCALE;
-    const py1 = p.y * SCALE;
-    const s = 3 * SCALE;
-
-    ctx.save();
-    ctx.translate(px1, py1);
-
-    // Body
-    px(-6*s, -s, 12*s, 2*s, C.plane);
-    // Nose
-    px(6*s, -0.5*s, 2*s, s, C.plane);
-    // Wings
-    px(-2*s, -3*s, 4*s, 6*s, C.planeWing);
-    // Tail
-    px(-6*s, -3*s, 2*s, 2*s, C.planeWing);
-    // Window
-    px(3*s, -0.5*s, s, s, C.sea);
-
-    // Trail
-    ctx.globalAlpha = 0.3;
-    for (let i = 1; i < 6; i++) {
-      px(-6*s - i*3*s, -0.3*s, 2*s, 0.6*s, C.white);
-    }
-    ctx.globalAlpha = 1;
-
-    ctx.restore();
-
-    p.x += p.speed;
-    p.y += Math.sin(agent.frame * 0.03) * 0.2;
-    if (p.x > 420) {
-      p.x = -40;
-      p.y = 30 + Math.random() * 80;
-    }
-  });
-}
-
-// ═══════════════════════════════════════
-// DRAW PARTICLES
-// ═══════════════════════════════════════
-function drawParticles() {
-  status.particles = status.particles.filter(p => p.life > 0);
-  status.particles.forEach(p => {
-    ctx.globalAlpha = p.life / p.maxLife;
-    const sz = p.size * SCALE;
-    px(p.x, p.y, sz, sz, p.color);
-    p.x += p.vx;
-    p.y += p.vy;
-    p.vy += 0.1;
-    p.life--;
-    ctx.globalAlpha = 1;
-  });
-}
-
-function spawnParticles(x, y, count, color) {
-  for (let i = 0; i < count; i++) {
-    status.particles.push({
-      x, y,
-      vx: (Math.random() - 0.5) * 4,
-      vy: -Math.random() * 5 - 2,
-      size: Math.random() * 3 + 1,
-      color: color || C.gold,
-      life: 30 + Math.random() * 20,
-      maxLife: 50,
-    });
-  }
-}
-
-// ═══════════════════════════════════════
-// PROGRESS BAR
-// ═══════════════════════════════════════
-function drawProgressBar() {
-  if (status.phase === 'idle') return;
-
-  const barW = W * 0.7;
-  const barH = 14 * SCALE;
-  const barX = (W - barW) / 2;
-  const barY = H * 0.08;
-
-  // Background
-  px(barX - 2, barY - 2, barW + 4, barH + 4, 'rgba(255,255,255,0.1)');
-  px(barX, barY, barW, barH, '#0f0f23');
-
-  // Fill
-  const fillW = barW * status.progress;
-  const fillColor = status.phase === 'done' ? '#52b788' : C.gold;
-  px(barX, barY, fillW, barH, fillColor);
-
-  // Pixel segments
-  const segW = barW / 20;
-  for (let i = 0; i < 20; i++) {
-    if (i * segW < fillW) {
-      px(barX + i * segW + segW - 1, barY, 1, barH, 'rgba(0,0,0,0.2)');
-    }
-  }
-
-  // Label
-  const fontSize = Math.max(7, 8 * SCALE);
-  ctx.font = `${fontSize}px 'Press Start 2P'`;
-  ctx.fillStyle = C.white;
-  ctx.textAlign = 'center';
-  ctx.fillText(status.message, W / 2, barY - 8 * SCALE);
-
-  if (status.subMessage) {
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.font = `${fontSize * 0.8}px 'Press Start 2P'`;
-    ctx.fillText(status.subMessage, W / 2, barY + barH + 14 * SCALE);
-  }
-  ctx.textAlign = 'left';
-}
-
-// ═══════════════════════════════════════
-// STATUS DISPLAY
-// ═══════════════════════════════════════
-function drawStatusPanel() {
-  if (status.phase !== 'done') return;
-
-  const panelW = W * 0.85;
-  const panelH = H * 0.3;
-  const panelX = (W - panelW) / 2;
-  const panelY = H * 0.15;
-  const fontSize = Math.max(6, 7 * SCALE);
-
-  // Panel bg
-  px(panelX, panelY, panelW, panelH, 'rgba(15, 52, 96, 0.9)');
-  px(panelX, panelY, panelW, 2, C.gold);
-  px(panelX, panelY + panelH - 2, panelW, 2, C.gold);
-
-  ctx.font = `${fontSize}px 'Press Start 2P'`;
-  ctx.fillStyle = C.gold;
-  ctx.fillText('✈️ REZULTATE', panelX + 10*SCALE, panelY + 16*SCALE);
-
-  ctx.fillStyle = C.white;
-  let yOff = panelY + 32*SCALE;
-
-  if (status.flights.length > 0) {
-    status.flights.slice(0, 3).forEach((f, i) => {
-      ctx.fillStyle = i === 0 ? C.gold : C.white;
-      ctx.fillText(`${i+1}. ${f.dates} - ${f.price}€`, panelX + 10*SCALE, yOff);
-      yOff += fontSize * 2;
-    });
-  }
-}
-
-// ═══════════════════════════════════════
-// DEMO / SIMULATION
-// ═══════════════════════════════════════
-const phases = [
-  { name: 'searching_flights', msg: 'Caut zboruri...', sub: 'Wizz Air OTP → LPA', duration: 180 },
-  { name: 'comparing', msg: 'Compar prețuri...', sub: 'Analizez 106 combinații', duration: 120 },
-  { name: 'searching_accommodation', msg: 'Caut cazări...', sub: 'Airbnb Maspalomas', duration: 150 },
-  { name: 'done', msg: 'Gata! ✓', sub: 'Am găsit oferte bune!', duration: 999999 },
+// Agent facing down (16x16)
+const SPRITE_DOWN = [
+  '....HHHH....',
+  '...HHHHHH...',
+  '..HHsSSsHH..',
+  '..HSSWWSSH..',
+  '..HSESWESH..',
+  '..HSSSSSSH..',
+  '...SsSSsS...',
+  '...SSSSSS...',
+  '..BBBBBBB...',
+  '..BBBBBBB...',
+  '.SBBBbBBBS..',
+  '.SBBB.BBBS..',
+  '..BBBBBBB...',
+  '...PP.PP....',
+  '...PP.PP....',
+  '...pp.pp....',
 ];
 
-let simTimer = 0;
-let simRunning = false;
+// Agent facing down walk frame 1
+const SPRITE_DOWN_W1 = [
+  '....HHHH....',
+  '...HHHHHH...',
+  '..HHsSSsHH..',
+  '..HSSWWSSH..',
+  '..HSESWESH..',
+  '..HSSSSSSH..',
+  '...SsSSsS...',
+  '...SSSSSS...',
+  '..BBBBBBB...',
+  '..BBBBBBB...',
+  '.SBBBbBBBS..',
+  '.SBBB.BBBS..',
+  '..BBBBBBB...',
+  '..PP...PP...',
+  '.PP.....PP..',
+  '.pp.....pp..',
+];
 
-function startSimulation() {
-  if (simRunning) return;
-  simRunning = true;
-  simTimer = 0;
-  status.phaseIndex = 0;
-  status.progress = 0;
-  status.phase = phases[0].name;
-  status.message = phases[0].msg;
-  status.subMessage = phases[0].sub;
-  agent.state = 'searching';
+// Agent facing right (simplified)
+const SPRITE_RIGHT = [
+  '....HHHH....',
+  '...HHHHHH...',
+  '..HHSSSSHH..',
+  '..HSSSWWH...',
+  '..HSSESWH...',
+  '..HSSSSSH...',
+  '...SSSSsS...',
+  '...SSSSSS...',
+  '..BBBBBBB...',
+  '..BBBBBBBs..',
+  '..BBBbBBBS..',
+  '..BBB.BBBS..',
+  '..BBBBBBB...',
+  '...PP.PP....',
+  '...PP.PP....',
+  '...pp.pp....',
+];
 
-  // Spawn a plane
-  status.planes.push({
-    x: -40,
-    y: 40 + Math.random() * 60,
-    speed: 1 + Math.random() * 0.5,
+function drawSprite(sprite, x, y, flipX) {
+  for (let row = 0; row < sprite.length; row++) {
+    const line = sprite[row];
+    for (let col = 0; col < line.length; col++) {
+      const ch = line[col];
+      const color = SPRITE_COLORS[ch];
+      if (color) {
+        const px = flipX ? x + (line.length - 1 - col) : x + col;
+        ctx.fillStyle = color;
+        ctx.fillRect(px, y + row, 1, 1);
+      }
+    }
+  }
+}
+
+// ═══════════════════════════════════════════
+// TILE MAP (16x9 tiles, 10x16 each)
+// t=grass, T=dark grass, s=sand, w=water,
+// W=wave, p=path, R=tree, H=house, .=light grass
+// ═══════════════════════════════════════════
+const TILEMAP = [
+  'tttt.tRttRttttttt',
+  'ttt..ttttttt.tttt',
+  'tt.ppppppppppp.tt',
+  'tttpttttHtttptRtt',
+  'tttpttttttttptttt',
+  'ssppppppppppppsss',
+  'ssssssssssssssss',
+  'wwwWwwwWwwwWwwwww',
+  'wwwwwwwwwwwwwwwww',
+];
+
+function drawTile(type, tx, ty) {
+  const tw = 10;
+  const th = 16;
+  const x = tx * tw;
+  const y = ty * th;
+
+  switch(type) {
+    case 't': // grass
+      ctx.fillStyle = PAL.bg;
+      ctx.fillRect(x, y, tw, th);
+      // grass detail
+      ctx.fillStyle = PAL.bgLight;
+      if ((tx + ty) % 3 === 0) {
+        ctx.fillRect(x+2, y+4, 1, 2);
+        ctx.fillRect(x+6, y+10, 1, 2);
+      }
+      if ((tx + ty) % 4 === 1) {
+        ctx.fillRect(x+4, y+7, 1, 2);
+        ctx.fillRect(x+8, y+2, 1, 2);
+      }
+      break;
+    case '.': // light grass
+      ctx.fillStyle = PAL.bgLight;
+      ctx.fillRect(x, y, tw, th);
+      ctx.fillStyle = PAL.bg;
+      ctx.fillRect(x+3, y+5, 1, 1);
+      ctx.fillRect(x+7, y+11, 1, 1);
+      break;
+    case 'T': // dark grass
+      ctx.fillStyle = PAL.bgDark;
+      ctx.fillRect(x, y, tw, th);
+      break;
+    case 's': // sand
+      ctx.fillStyle = PAL.sand;
+      ctx.fillRect(x, y, tw, th);
+      ctx.fillStyle = PAL.sandDark;
+      if ((tx + ty) % 2 === 0) {
+        ctx.fillRect(x+3, y+5, 2, 1);
+        ctx.fillRect(x+7, y+12, 1, 1);
+      }
+      break;
+    case 'w': // water
+      ctx.fillStyle = PAL.water;
+      ctx.fillRect(x, y, tw, th);
+      ctx.fillStyle = PAL.waterLight;
+      const waveOff = Math.sin((tx * 2 + frame * 0.05)) * 2;
+      ctx.fillRect(x + 2, y + 4 + waveOff, 3, 1);
+      ctx.fillRect(x + 7, y + 10 - waveOff, 2, 1);
+      break;
+    case 'W': // water with wave crest
+      ctx.fillStyle = PAL.water;
+      ctx.fillRect(x, y, tw, th);
+      ctx.fillStyle = PAL.waterLight;
+      const wo = Math.sin((tx * 2 + frame * 0.05)) * 2;
+      ctx.fillRect(x + 1, y + 3 + wo, 5, 1);
+      ctx.fillRect(x + 5, y + 9 - wo, 4, 1);
+      ctx.fillStyle = PAL.white;
+      ctx.fillRect(x + 2, y + 2 + wo, 3, 1);
+      break;
+    case 'p': // path
+      ctx.fillStyle = PAL.path;
+      ctx.fillRect(x, y, tw, th);
+      ctx.fillStyle = PAL.pathDark;
+      ctx.fillRect(x + 4, y + 3, 2, 1);
+      ctx.fillRect(x + 1, y + 9, 1, 1);
+      ctx.fillRect(x + 7, y + 13, 2, 1);
+      break;
+    case 'R': // tree
+      ctx.fillStyle = PAL.bg;
+      ctx.fillRect(x, y, tw, th);
+      // trunk
+      ctx.fillStyle = PAL.treeTrunk;
+      ctx.fillRect(x+4, y+9, 2, 7);
+      // canopy
+      ctx.fillStyle = PAL.tree;
+      ctx.fillRect(x+1, y+2, 8, 4);
+      ctx.fillRect(x+2, y+1, 6, 6);
+      ctx.fillRect(x+3, y, 4, 8);
+      // highlight
+      ctx.fillStyle = PAL.bgLight;
+      ctx.fillRect(x+3, y+2, 2, 2);
+      break;
+    case 'H': // house
+      ctx.fillStyle = PAL.bg;
+      ctx.fillRect(x, y, tw, th);
+      // wall
+      ctx.fillStyle = PAL.wall;
+      ctx.fillRect(x+1, y+6, 8, 10);
+      // roof
+      ctx.fillStyle = PAL.roof;
+      ctx.fillRect(x, y+5, 10, 2);
+      ctx.fillRect(x+1, y+4, 8, 2);
+      ctx.fillRect(x+2, y+3, 6, 2);
+      ctx.fillRect(x+3, y+2, 4, 2);
+      // door
+      ctx.fillStyle = PAL.treeTrunk;
+      ctx.fillRect(x+4, y+11, 3, 5);
+      // window
+      ctx.fillStyle = PAL.waterLight;
+      ctx.fillRect(x+2, y+8, 2, 2);
+      ctx.fillRect(x+7, y+8, 2, 2);
+      break;
+  }
+}
+
+// ═══════════════════════════════════════════
+// GAME OBJECTS
+// ═══════════════════════════════════════════
+const agent = {
+  x: 80, y: 72,
+  vx: 0, vy: 0,
+  dir: 'down', // down, up, left, right
+  walking: false,
+  walkFrame: 0,
+  walkTimer: 0,
+  targetX: 80, targetY: 72,
+  hasTarget: false,
+  tapBounce: 0,
+  speechText: '',
+  speechTimer: 0,
+  busy: false,
+  searchPhase: -1, // -1=idle, 0=flights, 1=comparing, 2=accommodation, 3=done
+};
+
+// Items that float above agent when searching
+const floatingItems = [];
+let frame = 0;
+
+// ═══════════════════════════════════════════
+// FLOATING ITEMS (plane, house icons)
+// ═══════════════════════════════════════════
+function spawnItem(type) {
+  floatingItems.push({
+    type,
+    x: agent.x + (Math.random() - 0.5) * 40,
+    y: agent.y - 20 - Math.random() * 10,
+    vy: -0.3 - Math.random() * 0.2,
+    life: 60,
+    maxLife: 60,
   });
+}
 
-  agent.speechBubble = 'Hai să vedem\nce zboruri avem!';
+function drawMiniPlane(x, y, alpha) {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = PAL.white;
+  ctx.fillRect(x, y, 5, 1);
+  ctx.fillRect(x+1, y-1, 1, 3);
+  ctx.fillRect(x+4, y-1, 1, 2);
+  ctx.fillStyle = PAL.gold;
+  ctx.fillRect(x+2, y-1, 1, 1);
+  ctx.globalAlpha = 1;
+}
+
+function drawMiniHouse(x, y, alpha) {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = PAL.roof;
+  ctx.fillRect(x+1, y, 3, 1);
+  ctx.fillRect(x, y+1, 5, 1);
+  ctx.fillStyle = PAL.wall;
+  ctx.fillRect(x, y+2, 5, 3);
+  ctx.fillStyle = PAL.treeTrunk;
+  ctx.fillRect(x+2, y+3, 1, 2);
+  ctx.globalAlpha = 1;
+}
+
+function drawMiniStar(x, y, alpha) {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = PAL.gold;
+  ctx.fillRect(x+1, y, 1, 1);
+  ctx.fillRect(x, y+1, 3, 1);
+  ctx.fillRect(x+1, y+2, 1, 1);
+  ctx.globalAlpha = 1;
+}
+
+// ═══════════════════════════════════════════
+// TEXT BOX (Zelda-style dialog box)
+// ═══════════════════════════════════════════
+function drawTextBox(text, subText) {
+  const bx = 4;
+  const by = 4;
+  const bw = GW - 8;
+  const bh = subText ? 30 : 22;
+
+  // Border
+  ctx.fillStyle = PAL.textBorder;
+  ctx.fillRect(bx, by, bw, bh);
+  // Inner
+  ctx.fillStyle = PAL.textBg;
+  ctx.fillRect(bx+1, by+1, bw-2, bh-2);
+
+  // Text
+  ctx.fillStyle = PAL.white;
+  ctx.font = '5px monospace';
+  ctx.fillText(text, bx + 5, by + 10);
+
+  if (subText) {
+    ctx.fillStyle = PAL.gold;
+    ctx.fillText(subText, bx + 5, by + 22);
+  }
+}
+
+// ═══════════════════════════════════════════
+// SPEECH BUBBLE (small, pixel-perfect)
+// ═══════════════════════════════════════════
+function drawSpeechBubble(x, y, text) {
+  ctx.font = '5px monospace';
+  const tw = ctx.measureText(text).width;
+  const bw = tw + 6;
+  const bh = 10;
+  const bx = Math.max(1, Math.min(x - bw/2, GW - bw - 1));
+  const by = y - bh - 3;
+
+  // Bubble
+  ctx.fillStyle = PAL.white;
+  ctx.fillRect(bx, by, bw, bh);
+  // Border
+  ctx.fillStyle = PAL.black;
+  ctx.fillRect(bx, by-1, bw, 1);
+  ctx.fillRect(bx, by+bh, bw, 1);
+  ctx.fillRect(bx-1, by, 1, bh);
+  ctx.fillRect(bx+bw, by, 1, bh);
+  // Triangle
+  ctx.fillStyle = PAL.white;
+  ctx.fillRect(x-1, by+bh, 3, 1);
+  ctx.fillRect(x, by+bh+1, 1, 1);
+  ctx.fillStyle = PAL.black;
+  ctx.fillRect(x-2, by+bh, 1, 1);
+  ctx.fillRect(x+2, by+bh, 1, 1);
+  ctx.fillRect(x-1, by+bh+1, 1, 1);
+  ctx.fillRect(x+1, by+bh+1, 1, 1);
+  ctx.fillRect(x, by+bh+2, 1, 1);
+
+  // Text
+  ctx.fillStyle = PAL.black;
+  ctx.fillText(text, bx + 3, by + 7);
+}
+
+// ═══════════════════════════════════════════
+// PROGRESS BAR (Zelda HP style)
+// ═══════════════════════════════════════════
+function drawProgressBar(progress, label) {
+  const bx = 20;
+  const by = GH - 14;
+  const bw = GW - 40;
+  const bh = 5;
+
+  // Label
+  ctx.fillStyle = PAL.white;
+  ctx.font = '5px monospace';
+  ctx.fillText(label, bx, by - 3);
+
+  // Bar border
+  ctx.fillStyle = PAL.gray;
+  ctx.fillRect(bx-1, by-1, bw+2, bh+2);
+  ctx.fillStyle = PAL.black;
+  ctx.fillRect(bx, by, bw, bh);
+
+  // Fill with hearts/segments
+  const fillW = Math.floor(bw * progress);
+  const segW = 6;
+  for (let i = 0; i < fillW; i += segW) {
+    const w = Math.min(segW - 1, fillW - i);
+    ctx.fillStyle = progress >= 1 ? PAL.bgLight : PAL.gold;
+    ctx.fillRect(bx + i, by, w, bh);
+    ctx.fillStyle = progress >= 1 ? PAL.bg : PAL.goldDark;
+    ctx.fillRect(bx + i, by + bh - 1, w, 1);
+  }
+}
+
+// ═══════════════════════════════════════════
+// SEARCH SIMULATION
+// ═══════════════════════════════════════════
+const PHASES = [
+  { msg: '✈ Caut zboruri...', sub: 'Wizz Air OTP → LPA', dur: 180, type: 'plane' },
+  { msg: '💰 Compar prețuri...', sub: '106 combinații', dur: 120, type: 'star' },
+  { msg: '🏠 Caut cazări...', sub: 'Airbnb Maspalomas', dur: 150, type: 'house' },
+  { msg: '✓ Gata!', sub: '516€ cel mai ieftin!', dur: 999999, type: 'star' },
+];
+
+let searchTimer = 0;
+let searchProgress = 0;
+let searchRunning = false;
+
+function startSearch() {
+  if (searchRunning) return;
+  searchRunning = true;
+  searchTimer = 0;
+  agent.searchPhase = 0;
+  agent.busy = true;
+  say('Hai sa caut!');
+}
+
+function updateSearch() {
+  if (!searchRunning || agent.searchPhase < 0) return;
+
+  searchTimer++;
+  const phase = PHASES[agent.searchPhase];
+  const phaseProgress = Math.min(searchTimer / phase.dur, 1);
+  searchProgress = (agent.searchPhase + phaseProgress) / PHASES.length;
+
+  // Spawn floating items
+  if (agent.searchPhase < 3 && Math.random() < 0.04) {
+    spawnItem(phase.type);
+  }
+
+  if (searchTimer >= phase.dur && agent.searchPhase < PHASES.length - 1) {
+    agent.searchPhase++;
+    searchTimer = 0;
+
+    if (agent.searchPhase === 3) {
+      searchProgress = 1;
+      say('Am gasit oferte!');
+      // Celebration particles
+      for (let i = 0; i < 8; i++) spawnItem('star');
+    } else if (agent.searchPhase === 2) {
+      say('Acum cazari...');
+    }
+  }
+}
+
+// ═══════════════════════════════════════════
+// RESULT PANEL (Zelda inventory style)
+// ═══════════════════════════════════════════
+function drawResults() {
+  if (agent.searchPhase !== 3) return;
+
+  const bx = 8;
+  const by = 8;
+  const bw = GW - 16;
+  const bh = 50;
+
+  // Border (double)
+  ctx.fillStyle = PAL.textBorder;
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = PAL.textBg;
+  ctx.fillRect(bx+2, by+2, bw-4, bh-4);
+  ctx.fillStyle = PAL.textBorder;
+  ctx.fillRect(bx+1, by+1, bw-2, 1);
+  ctx.fillRect(bx+1, by+bh-2, bw-2, 1);
+  ctx.fillRect(bx+1, by+1, 1, bh-2);
+  ctx.fillRect(bx+bw-2, by+1, 1, bh-2);
+
+  ctx.font = '5px monospace';
+
+  // Title
+  ctx.fillStyle = PAL.gold;
+  ctx.fillText('✈ REZULTATE', bx + 8, by + 12);
+
+  // Flights
+  ctx.fillStyle = PAL.white;
+  ctx.fillText('1. 5-12 Mai  516€', bx + 8, by + 22);
+  ctx.fillText('2. 2-9  Mai  540€', bx + 8, by + 30);
+  ctx.fillText('3. 25Apr-2Mai 568€', bx + 8, by + 38);
+
+  // Best badge
+  ctx.fillStyle = PAL.gold;
+  ctx.fillRect(bx + bw - 30, by + 42, 24, 7);
+  ctx.fillStyle = PAL.black;
+  ctx.fillText('BEST!', bx + bw - 28, by + 48);
+}
+
+// ═══════════════════════════════════════════
+// SAY (trigger speech bubble)
+// ═══════════════════════════════════════════
+function say(text) {
+  agent.speechText = text;
   agent.speechTimer = 90;
 }
 
-function updateSimulation() {
-  if (!simRunning) return;
+// ═══════════════════════════════════════════
+// INPUT
+// ═══════════════════════════════════════════
+function handleTap(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = GW / rect.width;
+  const scaleY = GH / rect.height;
+  const gx = (clientX - rect.left) * scaleX;
+  const gy = (clientY - rect.top) * scaleY;
 
-  simTimer++;
-  const phase = phases[status.phaseIndex];
-
-  // Progress within current phase
-  const phaseProgress = Math.min(simTimer / phase.duration, 1);
-  const totalPhases = phases.length;
-  status.progress = (status.phaseIndex + phaseProgress) / totalPhases;
-
-  if (simTimer >= phase.duration && status.phaseIndex < phases.length - 1) {
-    status.phaseIndex++;
-    simTimer = 0;
-    const nextPhase = phases[status.phaseIndex];
-    status.phase = nextPhase.name;
-    status.message = nextPhase.msg;
-    status.subMessage = nextPhase.sub;
-
-    if (nextPhase.name === 'done') {
-      agent.state = 'celebrating';
-      status.progress = 1;
-      spawnParticles(agent.x, agent.y - 30*SCALE, 30, C.gold);
-      spawnParticles(agent.x, agent.y - 30*SCALE, 15, C.accent);
-      status.flights = [
-        { dates: '5-12 Mai', price: 516, nights: 7 },
-        { dates: '2-9 Mai', price: 540, nights: 7 },
-        { dates: '25 Apr-2 Mai', price: 568, nights: 7 },
-      ];
-      agent.speechBubble = '516€ cel mai\nieftin zbor!';
-      agent.speechTimer = 200;
-    } else if (nextPhase.name === 'searching_accommodation') {
-      agent.speechBubble = 'Acum caut\ncazări pe Airbnb';
-      agent.speechTimer = 90;
-    }
-  }
-
-  // Random search particles
-  if (status.phase === 'searching_flights' || status.phase === 'searching_accommodation') {
-    if (Math.random() < 0.05) {
-      spawnParticles(
-        agent.x + (Math.random() - 0.5) * 50*SCALE,
-        agent.y - 20*SCALE,
-        3, C.gold
-      );
-    }
-  }
-}
-
-// ═══════════════════════════════════════
-// TAP / CLICK HANDLER
-// ═══════════════════════════════════════
-function handleTap(ex, ey) {
-  const dx = ex - agent.x;
-  const dy = ey - agent.y;
+  const dx = gx - agent.x;
+  const dy = gy - agent.y;
   const dist = Math.sqrt(dx*dx + dy*dy);
 
-  if (dist < 60 * SCALE) {
+  if (dist < 16) {
     // Tapped on agent
-    agent.tapReaction = 15;
-    agent.tapScale = 1.2;
-    agent.hearts.push({
-      x: (Math.random() - 0.5) * 30,
-      y: 0,
-      vx: (Math.random() - 0.5) * 2,
-      life: 30,
-    });
-    spawnParticles(agent.x, agent.y - 20*SCALE, 5, C.accent);
+    agent.tapBounce = 8;
 
-    if (!simRunning || status.phase === 'done') {
-      if (status.phase === 'done') {
+    if (!searchRunning || agent.searchPhase === 3) {
+      if (agent.searchPhase === 3) {
         // Reset
-        simRunning = false;
-        status.phase = 'idle';
-        status.progress = 0;
-        status.flights = [];
-        status.message = 'Ating pentru a începe!';
-        status.subMessage = '';
-        agent.state = 'idle';
-        agent.speechBubble = 'Gata de lucru!';
-        agent.speechTimer = 60;
+        searchRunning = false;
+        agent.searchPhase = -1;
+        searchProgress = 0;
+        agent.busy = false;
+        say('Gata de lucru!');
       } else {
-        startSimulation();
+        startSearch();
       }
     } else {
-      // Random reactions while working
-      const reactions = ['Lucrez!', 'Un moment...', 'Aproape gata!', 'Răbdare! 😊'];
-      agent.speechBubble = reactions[Math.floor(Math.random() * reactions.length)];
-      agent.speechTimer = 60;
+      const reactions = ['Lucrez!', 'Un moment...', 'Aproape!', 'Rabdare!'];
+      say(reactions[Math.floor(Math.random() * reactions.length)]);
+      spawnItem('star');
     }
   } else {
-    // Tapped elsewhere - agent walks there
-    agent.targetX = ex;
-    agent.state = simRunning && status.phase !== 'done' ? 'searching' : 'walking';
-    agent.facing = ex > agent.x ? 1 : -1;
+    // Walk to position (clamped to walkable area)
+    const ty = Math.max(20, Math.min(gy, 110));
+    agent.targetX = Math.max(10, Math.min(gx, GW - 10));
+    agent.targetY = ty;
+    agent.hasTarget = true;
   }
 }
 
-canvas.addEventListener('click', e => {
-  const rect = canvas.getBoundingClientRect();
-  handleTap(e.clientX - rect.left, e.clientY - rect.top);
-});
-
+canvas.addEventListener('click', e => handleTap(e.clientX, e.clientY));
 canvas.addEventListener('touchstart', e => {
   e.preventDefault();
-  const rect = canvas.getBoundingClientRect();
-  const touch = e.touches[0];
-  handleTap(touch.clientX - rect.left, touch.clientY - rect.top);
+  handleTap(e.touches[0].clientX, e.touches[0].clientY);
 }, { passive: false });
 
-// ═══════════════════════════════════════
-// MAIN LOOP
-// ═══════════════════════════════════════
+// ═══════════════════════════════════════════
+// UPDATE
+// ═══════════════════════════════════════════
 function update() {
-  agent.frame++;
-  agent.bobY += 0.05;
+  frame++;
 
-  // Tap reaction decay
-  if (agent.tapReaction > 0) agent.tapReaction -= 0.8;
-  if (agent.tapScale > 1) agent.tapScale -= 0.02;
-  if (agent.tapScale < 1) agent.tapScale = 1;
+  // Tap bounce decay
+  if (agent.tapBounce > 0) agent.tapBounce *= 0.85;
 
   // Speech timer
   if (agent.speechTimer > 0) agent.speechTimer--;
 
-  // Blink
-  agent.blinkTimer++;
-  if (agent.blinkTimer > 120 + Math.random() * 60) {
-    agent.isBlinking = true;
-    if (agent.blinkTimer > 125 + Math.random() * 60) {
-      agent.isBlinking = false;
-      agent.blinkTimer = 0;
-    }
-  }
-
   // Walking
-  if (agent.state === 'walking') {
+  if (agent.hasTarget) {
     const dx = agent.targetX - agent.x;
-    if (Math.abs(dx) > 3) {
-      agent.x += Math.sign(dx) * 2 * SCALE;
-      agent.facing = dx > 0 ? 1 : -1;
+    const dy = agent.targetY - agent.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+
+    if (dist > 2) {
+      const speed = 0.8;
+      agent.x += (dx / dist) * speed;
+      agent.y += (dy / dist) * speed;
+      agent.walking = true;
+      agent.walkTimer++;
+
+      if (agent.walkTimer % 10 === 0) agent.walkFrame = 1 - agent.walkFrame;
+
+      // Determine direction
+      if (Math.abs(dx) > Math.abs(dy)) {
+        agent.dir = dx > 0 ? 'right' : 'left';
+      } else {
+        agent.dir = dy > 0 ? 'down' : 'up';
+      }
     } else {
-      agent.state = 'idle';
+      agent.hasTarget = false;
+      agent.walking = false;
+      agent.dir = 'down';
     }
   }
 
-  // Keep agent in bounds
-  const groundY = H * 0.82;
-  agent.y = groundY;
-  if (agent.x < 30*SCALE) agent.x = 30*SCALE;
-  if (agent.x > W - 30*SCALE) agent.x = W - 30*SCALE;
+  // Floating items
+  for (let i = floatingItems.length - 1; i >= 0; i--) {
+    const item = floatingItems[i];
+    item.y += item.vy;
+    item.life--;
+    if (item.life <= 0) floatingItems.splice(i, 1);
+  }
 
-  updateSimulation();
+  updateSearch();
 }
 
+// ═══════════════════════════════════════════
+// DRAW
+// ═══════════════════════════════════════════
 function draw() {
-  ctx.clearRect(0, 0, W, H);
-  drawBackground();
-  drawPlanes();
-  drawProgressBar();
-  drawStatusPanel();
-  drawAgent(agent.x, agent.y, 1);
-  drawParticles();
+  // Clear
+  ctx.fillStyle = PAL.black;
+  ctx.fillRect(0, 0, GW, GH);
+
+  // Draw tilemap
+  for (let ty = 0; ty < TILEMAP.length; ty++) {
+    for (let tx = 0; tx < TILEMAP[ty].length; tx++) {
+      drawTile(TILEMAP[ty][tx], tx, ty);
+    }
+  }
+
+  // Draw floating items (behind agent)
+  floatingItems.forEach(item => {
+    const alpha = item.life / item.maxLife;
+    if (item.type === 'plane') drawMiniPlane(item.x, item.y, alpha);
+    else if (item.type === 'house') drawMiniHouse(item.x, item.y, alpha);
+    else drawMiniStar(item.x, item.y, alpha);
+  });
+
+  // Draw agent
+  const bounce = Math.round(agent.tapBounce);
+  const sprite = agent.walking && agent.walkFrame === 1 ? SPRITE_DOWN_W1 :
+                 (agent.dir === 'right' || agent.dir === 'left') ? SPRITE_RIGHT :
+                 SPRITE_DOWN;
+  const flip = agent.dir === 'left';
+
+  // Agent shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.2)';
+  ctx.fillRect(agent.x - 4, agent.y + 14, 8, 2);
+
+  drawSprite(sprite, Math.round(agent.x) - 6, Math.round(agent.y) - 8 - bounce, flip);
+
+  // Busy indicator (magnifying glass orbiting)
+  if (agent.busy && agent.searchPhase < 3) {
+    const orbitX = agent.x + Math.cos(frame * 0.1) * 12;
+    const orbitY = agent.y - 4 + Math.sin(frame * 0.1) * 8;
+    ctx.fillStyle = PAL.gold;
+    ctx.fillRect(orbitX, orbitY, 3, 3);
+    ctx.fillRect(orbitX+3, orbitY+3, 1, 1);
+  }
+
+  // Speech bubble
+  if (agent.speechTimer > 0) {
+    drawSpeechBubble(Math.round(agent.x), Math.round(agent.y) - 12 - bounce, agent.speechText);
+  }
+
+  // UI overlays
+  if (searchRunning && agent.searchPhase >= 0 && agent.searchPhase < 3) {
+    const phase = PHASES[agent.searchPhase];
+    drawTextBox(phase.msg, phase.sub);
+    drawProgressBar(searchProgress, '');
+  }
+
+  if (agent.searchPhase === 3) {
+    drawResults();
+    drawProgressBar(1, '');
+  }
 
   // Idle hint
-  if (status.phase === 'idle' && !simRunning) {
-    const pulse = Math.sin(agent.frame * 0.05) * 0.3 + 0.7;
-    ctx.globalAlpha = pulse;
-    const fontSize = Math.max(7, 9 * SCALE);
-    ctx.font = `${fontSize}px 'Press Start 2P'`;
-    ctx.fillStyle = C.gold;
-    ctx.textAlign = 'center';
-    ctx.fillText('👆 Atinge agentul!', W / 2, H * 0.15);
-    ctx.textAlign = 'left';
-    ctx.globalAlpha = 1;
+  if (!searchRunning && agent.searchPhase < 0) {
+    if (Math.sin(frame * 0.06) > 0) {
+      ctx.fillStyle = PAL.gold;
+      ctx.font = '5px monospace';
+      const hintText = '▼ Atinge agentul!';
+      const hw = ctx.measureText(hintText).width;
+      ctx.fillText(hintText, (GW - hw) / 2, 12);
+    }
   }
 }
 
+// ═══════════════════════════════════════════
+// GAME LOOP
+// ═══════════════════════════════════════════
 function gameLoop() {
   update();
   draw();
   requestAnimationFrame(gameLoop);
 }
 
-// Init
-agent.x = W / 2;
-agent.y = H * 0.82;
-agent.targetX = agent.x;
-
-// Debug: draw a big visible test rect first frame
-console.log('Game starting', W, H, SCALE, dpr);
+say('Salut!');
 gameLoop();
 </script>
 </body>
