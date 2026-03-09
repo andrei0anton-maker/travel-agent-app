@@ -2,27 +2,27 @@
 <html lang="ro">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Travel Agent</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    background: #000;
+    background: #0f380f;
     overflow: hidden;
     touch-action: manipulation;
     -webkit-user-select: none;
     user-select: none;
     height: 100vh;
     width: 100vw;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
   canvas {
     display: block;
     image-rendering: pixelated;
     image-rendering: crisp-edges;
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
+    -ms-interpolation-mode: nearest-neighbor;
   }
 </style>
 </head>
@@ -30,736 +30,1088 @@
 <canvas id="game"></canvas>
 
 <script>
-// ═══════════════════════════════════════════
-// ZELDA-STYLE 8-BIT TRAVEL AGENT
-// Game runs at 160x144 (Game Boy resolution)
-// then scaled up to fill screen
-// ═══════════════════════════════════════════
+// ════════════════════════════════════════════════════
+// ZELDA-STYLE TRAVEL AGENT — Link's Awakening DX
+// Resolution: 160×144 (Game Boy Color)
+// Tiles: 16×16, Grid: 10×9 (row 0 = HUD)
+// ════════════════════════════════════════════════════
 
-const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
+const C = document.getElementById('game');
+const X = C.getContext('2d');
 
-// Native resolution (Game Boy style)
-const GW = 160;
-const GH = 144;
-canvas.width = GW;
-canvas.height = GH;
+const W = 160, H = 144;
+C.width = W; C.height = H;
 
-// Scale to fit screen
+// Scale canvas to fill screen preserving aspect ratio
 function resize() {
-  const scale = Math.min(
-    window.innerWidth / GW,
-    window.innerHeight / GH
-  );
-  canvas.style.width = Math.floor(GW * scale) + 'px';
-  canvas.style.height = Math.floor(GH * scale) + 'px';
+  const s = Math.floor(Math.min(window.innerWidth / W, window.innerHeight / H));
+  C.style.width = (W * s) + 'px';
+  C.style.height = (H * s) + 'px';
 }
 resize();
 window.addEventListener('resize', resize);
 
-// ═══════════════════════════════════════════
-// NES-INSPIRED PALETTE
-// ═══════════════════════════════════════════
-const PAL = {
-  black: '#0f0f23',
-  dark: '#1a1a2e',
-  bg: '#2b6b3e',        // grass green
-  bgLight: '#3e8948',   // light grass
-  bgDark: '#1e5028',    // dark grass
-  sand: '#e8c170',      // sand/beach
-  sandDark: '#c8a050',
-  water: '#3978a8',     // water
-  waterLight: '#4a9cc9',
-  waterDark: '#285880',
-  skin: '#f8b878',
-  skinDark: '#d89048',
-  hair: '#a83030',      // red hair
-  shirt: '#3070d0',     // blue shirt
-  shirtDark: '#2050a0',
-  pants: '#504830',
-  shoes: '#382818',
-  white: '#f8f8f0',
-  gray: '#a0a0a0',
-  red: '#d03030',
-  gold: '#f8d830',
-  goldDark: '#c8a020',
-  textBg: '#181030',
-  textBorder: '#f8d830',
-  tree: '#1e5028',
-  treeTrunk: '#705030',
-  roof: '#c04040',
-  wall: '#e8c898',
-  path: '#c8a870',
-  pathDark: '#a08850',
+// ════════════════════════════════════════════════════
+// GBC-ACCURATE COLOR PALETTE
+// Based on Link's Awakening DX colors
+// ════════════════════════════════════════════════════
+const P = {
+  // Blacks & UI
+  black:    '#081820',
+  hudBg:    '#081820',
+  hudLine:  '#346856',
+
+  // Greens (grass)
+  grass1:   '#306830',  // main grass
+  grass2:   '#488848',  // light grass
+  grass3:   '#184818',  // dark grass / tree canopy
+  grass4:   '#58a858',  // highlight grass
+
+  // Sand/beach
+  sand1:    '#d8b068',
+  sand2:    '#b89048',
+  sand3:    '#f8d878',
+
+  // Water
+  water1:   '#1078a8',
+  water2:   '#2898c8',
+  water3:   '#0860a0',
+  water4:   '#48b8e8',  // foam/wave crest
+
+  // Path
+  path1:    '#c8a878',
+  path2:    '#a88850',
+
+  // Buildings
+  roof1:    '#b83020',
+  roof2:    '#d85040',
+  wall1:    '#e8d0a8',
+  wall2:    '#c8a870',
+  door:     '#584028',
+  window1:  '#48b8e8',
+  window2:  '#2898c8',
+
+  // Tree
+  trunk1:   '#684828',
+  trunk2:   '#886840',
+
+  // Character
+  skin1:    '#f8c078',
+  skin2:    '#d89848',
+  hair1:    '#a83830',
+  hair2:    '#801818',
+  shirt1:   '#3868b8',
+  shirt2:   '#2850a0',
+  cap1:     '#3868b8',
+  cap2:     '#2850a0',
+  belt:     '#484018',
+  pants1:   '#305028',
+  pants2:   '#203818',
+  boot:     '#402808',
+  bag1:     '#b87020',
+  bag2:     '#905018',
+
+  // UI
+  white:    '#f8f8f0',
+  heart:    '#d03030',
+  heartE:   '#282828',
+  gold:     '#f8d830',
+  gold2:    '#c8a820',
+  textBg:   '#081820',
+  textBrd:  '#f8d830',
+  gray:     '#888888',
+  red:      '#e04040',
 };
 
-// ═══════════════════════════════════════════
-// SPRITE DATA (pixel art as arrays)
-// Each sprite is an array of rows, each row is a string
-// where each char maps to a color
-// ═══════════════════════════════════════════
+// ════════════════════════════════════════════════════
+// PIXEL ART — 16×16 SPRITE DEFINITIONS
+// Each sprite: array of 16 strings, each 16 chars
+// Color key maps chars to palette colors
+// ════════════════════════════════════════════════════
 
-const SPRITE_COLORS = {
-  '.': null,           // transparent
-  'S': PAL.skin,
-  's': PAL.skinDark,
-  'H': PAL.hair,
-  'h': PAL.red,
-  'B': PAL.shirt,
-  'b': PAL.shirtDark,
-  'P': PAL.pants,
-  'p': PAL.shoes,
-  'W': PAL.white,
-  'E': PAL.black,
-  'G': PAL.gold,
-  'g': PAL.goldDark,
+const SK = {
+  '.': null,
+  // Character
+  'a': P.skin1,  'A': P.skin2,
+  'h': P.hair1,  'H': P.hair2,
+  'c': P.cap1,   'C': P.cap2,
+  's': P.shirt1, 'S': P.shirt2,
+  'p': P.pants1, 'P': P.pants2,
+  'b': P.boot,   'B': P.belt,
+  'e': P.black,  'w': P.white,
+  'g': P.bag1,   'G': P.bag2,
 };
 
-// Agent facing down (16x16)
-const SPRITE_DOWN = [
-  '....HHHH....',
-  '...HHHHHH...',
-  '..HHsSSsHH..',
-  '..HSSWWSSH..',
-  '..HSESWESH..',
-  '..HSSSSSSH..',
-  '...SsSSsS...',
-  '...SSSSSS...',
-  '..BBBBBBB...',
-  '..BBBBBBB...',
-  '.SBBBbBBBS..',
-  '.SBBB.BBBS..',
-  '..BBBBBBB...',
-  '...PP.PP....',
-  '...PP.PP....',
-  '...pp.pp....',
+// Agent sprite facing DOWN (16×16)
+const SPR_D0 = [
+  '................',
+  '....cccccc......',
+  '...cccccccc.....',
+  '...CccccccC.....',
+  '...CaaeeaaC.....',
+  '...CawaewaC.....',
+  '....aaAAaa......',
+  '.....aAAa.......',
+  '....ssssss......',
+  '...sSssBsSs.....',
+  '...sSsssSsS.....',
+  '..asSsssssSa....',
+  '....ssgGss......',
+  '....pp..pp......',
+  '....pp..pp......',
+  '....bb..bb......',
 ];
 
-// Agent facing down walk frame 1
-const SPRITE_DOWN_W1 = [
-  '....HHHH....',
-  '...HHHHHH...',
-  '..HHsSSsHH..',
-  '..HSSWWSSH..',
-  '..HSESWESH..',
-  '..HSSSSSSH..',
-  '...SsSSsS...',
-  '...SSSSSS...',
-  '..BBBBBBB...',
-  '..BBBBBBB...',
-  '.SBBBbBBBS..',
-  '.SBBB.BBBS..',
-  '..BBBBBBB...',
-  '..PP...PP...',
-  '.PP.....PP..',
-  '.pp.....pp..',
+// Agent facing DOWN walk frame
+const SPR_D1 = [
+  '................',
+  '....cccccc......',
+  '...cccccccc.....',
+  '...CccccccC.....',
+  '...CaaeeaaC.....',
+  '...CawaewaC.....',
+  '....aaAAaa......',
+  '.....aAAa.......',
+  '....ssssss......',
+  '...sSssBsSs.....',
+  '...sSsssSsS.....',
+  '..asSsssssSa....',
+  '....ssgGss......',
+  '...pp....pp.....',
+  '...pp....pp.....',
+  '...bb....bb.....',
 ];
 
-// Agent facing right (simplified)
-const SPRITE_RIGHT = [
-  '....HHHH....',
-  '...HHHHHH...',
-  '..HHSSSSHH..',
-  '..HSSSWWH...',
-  '..HSSESWH...',
-  '..HSSSSSH...',
-  '...SSSSsS...',
-  '...SSSSSS...',
-  '..BBBBBBB...',
-  '..BBBBBBBs..',
-  '..BBBbBBBS..',
-  '..BBB.BBBS..',
-  '..BBBBBBB...',
-  '...PP.PP....',
-  '...PP.PP....',
-  '...pp.pp....',
+// Agent facing RIGHT
+const SPR_R0 = [
+  '................',
+  '....cccccc......',
+  '...cccccccc.....',
+  '...ccccccCCc....',
+  '...aaeeaaCc.....',
+  '...awaewaC......',
+  '....aaAAaa......',
+  '.....aAAa.......',
+  '....ssssss......',
+  '...sSssBsss.....',
+  '...sSsssSss.....',
+  '...sSssssSsa....',
+  '....ssgGss......',
+  '....pp..pp......',
+  '....pp..pp......',
+  '....bb..bb......',
 ];
 
-function drawSprite(sprite, x, y, flipX) {
-  for (let row = 0; row < sprite.length; row++) {
-    const line = sprite[row];
-    for (let col = 0; col < line.length; col++) {
-      const ch = line[col];
-      const color = SPRITE_COLORS[ch];
-      if (color) {
-        const px = flipX ? x + (line.length - 1 - col) : x + col;
-        ctx.fillStyle = color;
-        ctx.fillRect(px, y + row, 1, 1);
+// Agent facing UP
+const SPR_U0 = [
+  '................',
+  '....hhhhhh......',
+  '...hhhhhhhh.....',
+  '...HhhhhhhH.....',
+  '...HhhhhhhH.....',
+  '...HhhhhhhH.....',
+  '....hhhhhh......',
+  '.....hhhh.......',
+  '....ssssss......',
+  '...sSssBsSs.....',
+  '...sSsssSsS.....',
+  '..asSsssssSa....',
+  '....ssssss......',
+  '....pp..pp......',
+  '....pp..pp......',
+  '....bb..bb......',
+];
+
+function drawSprite(spr, sx, sy, flip) {
+  for (let r = 0; r < spr.length; r++) {
+    const row = spr[r];
+    for (let c = 0; c < row.length; c++) {
+      const col = SK[row[c]];
+      if (col) {
+        const px = flip ? sx + (15 - c) : sx + c;
+        X.fillStyle = col;
+        X.fillRect(px, sy + r, 1, 1);
       }
     }
   }
 }
 
-// ═══════════════════════════════════════════
-// TILE MAP (16x9 tiles, 10x16 each)
-// t=grass, T=dark grass, s=sand, w=water,
-// W=wave, p=path, R=tree, H=house, .=light grass
-// ═══════════════════════════════════════════
-const TILEMAP = [
-  'tttt.tRttRttttttt',
-  'ttt..ttttttt.tttt',
-  'tt.ppppppppppp.tt',
-  'tttpttttHtttptRtt',
-  'tttpttttttttptttt',
-  'ssppppppppppppsss',
-  'ssssssssssssssss',
-  'wwwWwwwWwwwWwwwww',
-  'wwwwwwwwwwwwwwwww',
+// ════════════════════════════════════════════════════
+// TILE MAP — 10×8 playfield (row 0 = HUD)
+// Legend: w=water, b=beach, g=grass, G=dark grass,
+//         t=tree, p=path, A=airport, L=hotel,
+//         r=rock, f=flowers
+// ════════════════════════════════════════════════════
+
+const MAP = [
+  'wwwwwwwwww',  // row 1 (y=16)
+  'wbbgggGbbw',  // row 2
+  'wbgtppptbw',  // row 3
+  'wbgpAApgbw',  // row 4 (airport)
+  'wbgpppppbw',  // row 5
+  'wbgpLLpgbw',  // row 6 (hotel)
+  'wbgtppptbw',  // row 7
+  'wwwwwwwwww',  // row 8
 ];
 
+let frame = 0;
+
+// ════════════════════════════════════════════════════
+// TILE RENDERING (16×16 each)
+// ════════════════════════════════════════════════════
+
 function drawTile(type, tx, ty) {
-  const tw = 10;
-  const th = 16;
-  const x = tx * tw;
-  const y = ty * th;
+  const x = tx * 16;
+  const y = ty * 16 + 16; // +16 for HUD row
 
   switch(type) {
-    case 't': // grass
-      ctx.fillStyle = PAL.bg;
-      ctx.fillRect(x, y, tw, th);
-      // grass detail
-      ctx.fillStyle = PAL.bgLight;
-      if ((tx + ty) % 3 === 0) {
-        ctx.fillRect(x+2, y+4, 1, 2);
-        ctx.fillRect(x+6, y+10, 1, 2);
+    case 'w': { // Water (animated)
+      X.fillStyle = P.water1;
+      X.fillRect(x, y, 16, 16);
+      // Wave pattern
+      X.fillStyle = P.water2;
+      const t = frame * 0.06;
+      for (let i = 0; i < 3; i++) {
+        const wx = (Math.sin(t + tx * 2 + i * 3) * 3 + 4) | 0;
+        const wy = 2 + i * 5;
+        X.fillRect(x + wx, y + wy, 5, 1);
+        X.fillRect(x + wx + 1, y + wy + 1, 3, 1);
       }
-      if ((tx + ty) % 4 === 1) {
-        ctx.fillRect(x+4, y+7, 1, 2);
-        ctx.fillRect(x+8, y+2, 1, 2);
-      }
-      break;
-    case '.': // light grass
-      ctx.fillStyle = PAL.bgLight;
-      ctx.fillRect(x, y, tw, th);
-      ctx.fillStyle = PAL.bg;
-      ctx.fillRect(x+3, y+5, 1, 1);
-      ctx.fillRect(x+7, y+11, 1, 1);
-      break;
-    case 'T': // dark grass
-      ctx.fillStyle = PAL.bgDark;
-      ctx.fillRect(x, y, tw, th);
-      break;
-    case 's': // sand
-      ctx.fillStyle = PAL.sand;
-      ctx.fillRect(x, y, tw, th);
-      ctx.fillStyle = PAL.sandDark;
-      if ((tx + ty) % 2 === 0) {
-        ctx.fillRect(x+3, y+5, 2, 1);
-        ctx.fillRect(x+7, y+12, 1, 1);
+      // Foam
+      if ((frame + tx * 7) % 60 < 30) {
+        X.fillStyle = P.water4;
+        X.fillRect(x + ((tx * 5 + 3) % 12), y + ((tx * 3 + 7) % 12), 2, 1);
       }
       break;
-    case 'w': // water
-      ctx.fillStyle = PAL.water;
-      ctx.fillRect(x, y, tw, th);
-      ctx.fillStyle = PAL.waterLight;
-      const waveOff = Math.sin((tx * 2 + frame * 0.05)) * 2;
-      ctx.fillRect(x + 2, y + 4 + waveOff, 3, 1);
-      ctx.fillRect(x + 7, y + 10 - waveOff, 2, 1);
+    }
+
+    case 'b': { // Beach/sand
+      X.fillStyle = P.sand1;
+      X.fillRect(x, y, 16, 16);
+      // Sand texture dots
+      X.fillStyle = P.sand2;
+      X.fillRect(x + 3, y + 5, 1, 1);
+      X.fillRect(x + 10, y + 3, 1, 1);
+      X.fillRect(x + 7, y + 11, 1, 1);
+      X.fillRect(x + 1, y + 13, 1, 1);
+      X.fillRect(x + 13, y + 8, 1, 1);
+      // Light speckle
+      X.fillStyle = P.sand3;
+      X.fillRect(x + 5, y + 2, 1, 1);
+      X.fillRect(x + 12, y + 12, 1, 1);
       break;
-    case 'W': // water with wave crest
-      ctx.fillStyle = PAL.water;
-      ctx.fillRect(x, y, tw, th);
-      ctx.fillStyle = PAL.waterLight;
-      const wo = Math.sin((tx * 2 + frame * 0.05)) * 2;
-      ctx.fillRect(x + 1, y + 3 + wo, 5, 1);
-      ctx.fillRect(x + 5, y + 9 - wo, 4, 1);
-      ctx.fillStyle = PAL.white;
-      ctx.fillRect(x + 2, y + 2 + wo, 3, 1);
+    }
+
+    case 'g': { // Grass
+      X.fillStyle = P.grass1;
+      X.fillRect(x, y, 16, 16);
+      // Grass blades pattern (Zelda-style)
+      X.fillStyle = P.grass2;
+      // Repeating 2-pixel grass tufts
+      const ox = (tx * 7) % 4;
+      const oy = (ty * 5) % 4;
+      X.fillRect(x + 2 + ox, y + 3 + oy, 1, 2);
+      X.fillRect(x + 3 + ox, y + 3 + oy, 1, 1);
+      X.fillRect(x + 9 + ox, y + 7 + oy, 1, 2);
+      X.fillRect(x + 10 + ox, y + 7 + oy, 1, 1);
+      X.fillRect(x + 5 + ox, y + 12 + oy, 1, 2);
+      X.fillRect(x + 6 + ox, y + 12 + oy, 1, 1);
+      // Dark patch
+      X.fillStyle = P.grass3;
+      X.fillRect(x + 7, y + 1, 1, 1);
+      X.fillRect(x + 14, y + 10, 1, 1);
       break;
-    case 'p': // path
-      ctx.fillStyle = PAL.path;
-      ctx.fillRect(x, y, tw, th);
-      ctx.fillStyle = PAL.pathDark;
-      ctx.fillRect(x + 4, y + 3, 2, 1);
-      ctx.fillRect(x + 1, y + 9, 1, 1);
-      ctx.fillRect(x + 7, y + 13, 2, 1);
+    }
+
+    case 'G': { // Dark grass / bush
+      X.fillStyle = P.grass1;
+      X.fillRect(x, y, 16, 16);
+      // Bush
+      X.fillStyle = P.grass3;
+      X.fillRect(x + 2, y + 4, 12, 8);
+      X.fillRect(x + 3, y + 3, 10, 10);
+      X.fillRect(x + 4, y + 2, 8, 12);
+      // Highlight
+      X.fillStyle = P.grass2;
+      X.fillRect(x + 4, y + 4, 3, 2);
+      X.fillRect(x + 5, y + 3, 2, 1);
       break;
-    case 'R': // tree
-      ctx.fillStyle = PAL.bg;
-      ctx.fillRect(x, y, tw, th);
-      // trunk
-      ctx.fillStyle = PAL.treeTrunk;
-      ctx.fillRect(x+4, y+9, 2, 7);
-      // canopy
-      ctx.fillStyle = PAL.tree;
-      ctx.fillRect(x+1, y+2, 8, 4);
-      ctx.fillRect(x+2, y+1, 6, 6);
-      ctx.fillRect(x+3, y, 4, 8);
-      // highlight
-      ctx.fillStyle = PAL.bgLight;
-      ctx.fillRect(x+3, y+2, 2, 2);
+    }
+
+    case 't': { // Palm tree (Canary Islands!)
+      X.fillStyle = P.grass1;
+      X.fillRect(x, y, 16, 16);
+      // Trunk (slightly curved)
+      X.fillStyle = P.trunk1;
+      X.fillRect(x + 7, y + 7, 2, 9);
+      X.fillRect(x + 6, y + 9, 1, 2);
+      // Trunk detail
+      X.fillStyle = P.trunk2;
+      X.fillRect(x + 7, y + 8, 2, 1);
+      X.fillRect(x + 7, y + 11, 2, 1);
+      X.fillRect(x + 7, y + 14, 2, 1);
+      // Palm fronds (top)
+      X.fillStyle = P.grass3;
+      // Center tuft
+      X.fillRect(x + 6, y + 2, 4, 2);
+      X.fillRect(x + 5, y + 3, 6, 2);
+      // Left frond
+      X.fillRect(x + 1, y + 3, 5, 2);
+      X.fillRect(x + 0, y + 4, 4, 2);
+      X.fillRect(x + 2, y + 2, 3, 1);
+      // Right frond
+      X.fillRect(x + 10, y + 3, 5, 2);
+      X.fillRect(x + 12, y + 4, 4, 2);
+      X.fillRect(x + 11, y + 2, 3, 1);
+      // Down fronds
+      X.fillRect(x + 3, y + 5, 3, 2);
+      X.fillRect(x + 10, y + 5, 3, 2);
+      // Highlights
+      X.fillStyle = P.grass4;
+      X.fillRect(x + 6, y + 2, 2, 1);
+      X.fillRect(x + 2, y + 3, 2, 1);
+      X.fillRect(x + 12, y + 3, 2, 1);
       break;
-    case 'H': // house
-      ctx.fillStyle = PAL.bg;
-      ctx.fillRect(x, y, tw, th);
-      // wall
-      ctx.fillStyle = PAL.wall;
-      ctx.fillRect(x+1, y+6, 8, 10);
-      // roof
-      ctx.fillStyle = PAL.roof;
-      ctx.fillRect(x, y+5, 10, 2);
-      ctx.fillRect(x+1, y+4, 8, 2);
-      ctx.fillRect(x+2, y+3, 6, 2);
-      ctx.fillRect(x+3, y+2, 4, 2);
-      // door
-      ctx.fillStyle = PAL.treeTrunk;
-      ctx.fillRect(x+4, y+11, 3, 5);
-      // window
-      ctx.fillStyle = PAL.waterLight;
-      ctx.fillRect(x+2, y+8, 2, 2);
-      ctx.fillRect(x+7, y+8, 2, 2);
+    }
+
+    case 'p': { // Path
+      X.fillStyle = P.path1;
+      X.fillRect(x, y, 16, 16);
+      // Cobblestone pattern
+      X.fillStyle = P.path2;
+      X.fillRect(x + 0, y + 0, 7, 7);
+      X.fillRect(x + 8, y + 0, 8, 7);
+      X.fillRect(x + 0, y + 8, 8, 8);
+      X.fillRect(x + 9, y + 8, 7, 8);
+      // Grout lines (light)
+      X.fillStyle = P.sand3;
+      X.fillRect(x + 7, y + 0, 1, 16);
+      X.fillRect(x + 0, y + 7, 16, 1);
+      // Stone variation
+      X.fillStyle = P.path1;
+      X.fillRect(x + 1, y + 1, 5, 5);
+      X.fillRect(x + 9, y + 1, 6, 5);
+      X.fillRect(x + 1, y + 9, 6, 6);
+      X.fillRect(x + 10, y + 9, 5, 6);
       break;
+    }
+
+    case 'A': { // Airport building (2 tiles wide - left or right)
+      X.fillStyle = P.grass1;
+      X.fillRect(x, y, 16, 16);
+      // Building base
+      X.fillStyle = P.wall1;
+      X.fillRect(x + 0, y + 4, 16, 12);
+      // Roof
+      X.fillStyle = P.roof1;
+      X.fillRect(x + 0, y + 2, 16, 3);
+      X.fillStyle = P.roof2;
+      X.fillRect(x + 0, y + 2, 16, 1);
+      // Door (left tile)
+      if (tx === 4) {
+        X.fillStyle = P.door;
+        X.fillRect(x + 10, y + 8, 6, 8);
+        X.fillStyle = P.window1;
+        X.fillRect(x + 2, y + 6, 4, 4);
+        X.fillStyle = P.window2;
+        X.fillRect(x + 2, y + 6, 4, 1);
+        // Airplane icon on wall
+        X.fillStyle = P.white;
+        X.fillRect(x + 3, y + 12, 3, 1);
+        X.fillRect(x + 4, y + 11, 1, 3);
+      } else {
+        X.fillStyle = P.window1;
+        X.fillRect(x + 4, y + 6, 4, 4);
+        X.fillStyle = P.window2;
+        X.fillRect(x + 4, y + 6, 4, 1);
+        X.fillStyle = P.window1;
+        X.fillRect(x + 10, y + 6, 4, 4);
+        X.fillStyle = P.window2;
+        X.fillRect(x + 10, y + 6, 4, 1);
+        // Control tower hint
+        X.fillStyle = P.roof1;
+        X.fillRect(x + 10, y + 0, 4, 3);
+        X.fillStyle = P.window1;
+        X.fillRect(x + 11, y + 0, 2, 2);
+      }
+      // Wall details
+      X.fillStyle = P.wall2;
+      X.fillRect(x + 0, y + 15, 16, 1);
+      break;
+    }
+
+    case 'L': { // Hotel building (2 tiles wide)
+      X.fillStyle = P.grass1;
+      X.fillRect(x, y, 16, 16);
+      // Building base
+      X.fillStyle = P.wall1;
+      X.fillRect(x + 0, y + 4, 16, 12);
+      // Roof (different color from airport)
+      X.fillStyle = '#d88830';
+      X.fillRect(x + 0, y + 2, 16, 3);
+      X.fillStyle = '#e8a040';
+      X.fillRect(x + 0, y + 2, 16, 1);
+      if (tx === 4) {
+        // Left tile - door
+        X.fillStyle = P.door;
+        X.fillRect(x + 10, y + 8, 6, 8);
+        // Welcome mat
+        X.fillStyle = P.red;
+        X.fillRect(x + 10, y + 15, 6, 1);
+        // Window
+        X.fillStyle = P.window1;
+        X.fillRect(x + 2, y + 6, 4, 4);
+        X.fillStyle = P.window2;
+        X.fillRect(x + 2, y + 6, 4, 1);
+        // Hotel sign
+        X.fillStyle = P.gold;
+        X.fillRect(x + 2, y + 12, 5, 3);
+        X.fillStyle = P.black;
+        X.fillRect(x + 3, y + 13, 1, 1);
+      } else {
+        // Right tile - windows + balcony
+        X.fillStyle = P.window1;
+        X.fillRect(x + 2, y + 6, 4, 4);
+        X.fillStyle = P.window2;
+        X.fillRect(x + 2, y + 6, 4, 1);
+        X.fillStyle = P.window1;
+        X.fillRect(x + 9, y + 6, 4, 4);
+        X.fillStyle = P.window2;
+        X.fillRect(x + 9, y + 6, 4, 1);
+        // Balcony railing
+        X.fillStyle = P.wall2;
+        X.fillRect(x + 1, y + 10, 14, 1);
+        X.fillRect(x + 1, y + 10, 1, 3);
+        X.fillRect(x + 7, y + 10, 1, 3);
+        X.fillRect(x + 14, y + 10, 1, 3);
+        // Flower on balcony
+        X.fillStyle = P.red;
+        X.fillRect(x + 3, y + 11, 2, 1);
+        X.fillStyle = '#f87878';
+        X.fillRect(x + 10, y + 11, 2, 1);
+      }
+      X.fillStyle = P.wall2;
+      X.fillRect(x + 0, y + 15, 16, 1);
+      break;
+    }
+
+    case 'f': { // Flowers on grass
+      X.fillStyle = P.grass1;
+      X.fillRect(x, y, 16, 16);
+      X.fillStyle = P.grass2;
+      X.fillRect(x + 3, y + 5, 1, 2);
+      X.fillRect(x + 10, y + 9, 1, 2);
+      // Flowers
+      X.fillStyle = P.red;
+      X.fillRect(x + 3, y + 4, 1, 1);
+      X.fillRect(x + 2, y + 5, 1, 1);
+      X.fillRect(x + 4, y + 5, 1, 1);
+      X.fillStyle = P.gold;
+      X.fillRect(x + 10, y + 8, 1, 1);
+      X.fillRect(x + 9, y + 9, 1, 1);
+      X.fillRect(x + 11, y + 9, 1, 1);
+      X.fillStyle = P.white;
+      X.fillRect(x + 7, y + 12, 1, 1);
+      X.fillRect(x + 6, y + 13, 1, 1);
+      X.fillRect(x + 8, y + 13, 1, 1);
+      break;
+    }
+
+    case 'r': { // Rock
+      X.fillStyle = P.grass1;
+      X.fillRect(x, y, 16, 16);
+      X.fillStyle = P.gray;
+      X.fillRect(x + 2, y + 4, 12, 8);
+      X.fillRect(x + 3, y + 3, 10, 10);
+      X.fillRect(x + 4, y + 2, 8, 12);
+      X.fillStyle = '#aaaaaa';
+      X.fillRect(x + 4, y + 4, 5, 3);
+      X.fillStyle = '#666666';
+      X.fillRect(x + 5, y + 9, 6, 3);
+      break;
+    }
   }
 }
 
-// ═══════════════════════════════════════════
-// GAME OBJECTS
-// ═══════════════════════════════════════════
-const agent = {
-  x: 80, y: 72,
-  vx: 0, vy: 0,
-  dir: 'down', // down, up, left, right
-  walking: false,
-  walkFrame: 0,
-  walkTimer: 0,
-  targetX: 80, targetY: 72,
-  hasTarget: false,
-  tapBounce: 0,
-  speechText: '',
-  speechTimer: 0,
-  busy: false,
-  searchPhase: -1, // -1=idle, 0=flights, 1=comparing, 2=accommodation, 3=done
-};
+// ════════════════════════════════════════════════════
+// HUD (top 16 pixels — Zelda-style status bar)
+// ════════════════════════════════════════════════════
 
-// Items that float above agent when searching
-const floatingItems = [];
-let frame = 0;
+function drawHUD() {
+  // Black background
+  X.fillStyle = P.hudBg;
+  X.fillRect(0, 0, W, 16);
 
-// ═══════════════════════════════════════════
-// FLOATING ITEMS (plane, house icons)
-// ═══════════════════════════════════════════
-function spawnItem(type) {
-  floatingItems.push({
+  // Separator line
+  X.fillStyle = P.hudLine;
+  X.fillRect(0, 15, W, 1);
+
+  // Hearts (left side)
+  const maxHearts = 5;
+  const filledHearts = searchRunning ?
+    Math.ceil((1 - searchProgress) * maxHearts) : maxHearts;
+
+  for (let i = 0; i < maxHearts; i++) {
+    const hx = 4 + i * 10;
+    const hy = 4;
+    drawHeart(hx, hy, i < filledHearts);
+  }
+
+  // Right side — status indicator
+  X.fillStyle = P.white;
+  X.font = '8px monospace';
+
+  if (searchRunning && agent.phase < PHASES.length - 1) {
+    // Searching indicator with animated dots
+    const dots = '.'.repeat((frame >> 4) % 4);
+    X.fillText('SEARCH' + dots, 100, 11);
+  } else if (agent.phase === PHASES.length - 1) {
+    X.fillStyle = P.gold;
+    X.fillText('FOUND!', 104, 11);
+  } else {
+    X.fillStyle = P.grass4;
+    X.fillText('READY', 108, 11);
+  }
+}
+
+function drawHeart(x, y, filled) {
+  const c = filled ? P.heart : P.heartE;
+  X.fillStyle = c;
+  // Classic Zelda heart shape (8×7)
+  X.fillRect(x + 1, y + 0, 2, 1);
+  X.fillRect(x + 5, y + 0, 2, 1);
+  X.fillRect(x + 0, y + 1, 8, 1);
+  X.fillRect(x + 0, y + 2, 8, 1);
+  X.fillRect(x + 1, y + 3, 6, 1);
+  X.fillRect(x + 2, y + 4, 4, 1);
+  X.fillRect(x + 3, y + 5, 2, 1);
+  // Heart shine
+  if (filled) {
+    X.fillStyle = '#f87070';
+    X.fillRect(x + 1, y + 1, 2, 1);
+  }
+}
+
+// ════════════════════════════════════════════════════
+// DIALOG BOX (Zelda-style — bottom of screen)
+// ════════════════════════════════════════════════════
+
+function drawDialog(line1, line2) {
+  const bx = 4;
+  const by = H - 36;
+  const bw = W - 8;
+  const bh = 32;
+
+  // Outer border (gold)
+  X.fillStyle = P.textBrd;
+  X.fillRect(bx, by, bw, bh);
+  // Inner border (dark)
+  X.fillStyle = P.textBg;
+  X.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
+
+  // Double border effect
+  X.fillStyle = P.textBrd;
+  X.fillRect(bx + 1, by + 1, bw - 2, 1);
+  X.fillRect(bx + 1, by + bh - 2, bw - 2, 1);
+  X.fillRect(bx + 1, by + 1, 1, bh - 2);
+  X.fillRect(bx + bw - 2, by + 1, 1, bh - 2);
+
+  // Text
+  X.font = '8px monospace';
+  X.fillStyle = P.white;
+  X.fillText(line1, bx + 8, by + 14);
+  if (line2) {
+    X.fillStyle = P.gold;
+    X.fillText(line2, bx + 8, by + 26);
+  }
+
+  // Blinking cursor triangle
+  if (frame % 40 < 25) {
+    X.fillStyle = P.white;
+    const cx = bx + bw - 12;
+    const cy = by + bh - 8;
+    X.fillRect(cx, cy, 5, 1);
+    X.fillRect(cx + 1, cy + 1, 3, 1);
+    X.fillRect(cx + 2, cy + 2, 1, 1);
+  }
+}
+
+// ════════════════════════════════════════════════════
+// SPEECH BUBBLE (small, appears above character)
+// ════════════════════════════════════════════════════
+
+function drawBubble(text) {
+  X.font = '8px monospace';
+  const tw = X.measureText(text).width;
+  const bw = tw + 8;
+  const bh = 12;
+  const bx = Math.max(2, Math.min(Math.round(agent.x + 8 - bw / 2), W - bw - 2));
+  const by = Math.round(agent.y) - 6;
+
+  // White bubble
+  X.fillStyle = P.white;
+  X.fillRect(bx + 1, by, bw - 2, bh);
+  X.fillRect(bx, by + 1, bw, bh - 2);
+
+  // Black border
+  X.fillStyle = P.black;
+  X.fillRect(bx + 1, by - 1, bw - 2, 1);
+  X.fillRect(bx + 1, by + bh, bw - 2, 1);
+  X.fillRect(bx - 1, by + 1, 1, bh - 2);
+  X.fillRect(bx + bw, by + 1, 1, bh - 2);
+  // Rounded corners (remove)
+  X.fillRect(bx, by, 1, 1);
+  X.fillRect(bx + bw - 1, by, 1, 1);
+  X.fillRect(bx, by + bh - 1, 1, 1);
+  X.fillRect(bx + bw - 1, by + bh - 1, 1, 1);
+
+  // Tail
+  const tx = Math.round(agent.x + 8);
+  X.fillStyle = P.white;
+  X.fillRect(tx - 1, by + bh, 3, 2);
+  X.fillRect(tx, by + bh + 2, 1, 1);
+  X.fillStyle = P.black;
+  X.fillRect(tx - 2, by + bh, 1, 1);
+  X.fillRect(tx + 2, by + bh, 1, 1);
+  X.fillRect(tx - 1, by + bh + 1, 1, 1);
+  X.fillRect(tx + 1, by + bh + 1, 1, 1);
+  X.fillRect(tx, by + bh + 2, 1, 1);
+
+  // Text
+  X.fillStyle = P.black;
+  X.fillText(text, bx + 4, by + 9);
+}
+
+// ════════════════════════════════════════════════════
+// PROGRESS BAR (inside dialog, Zelda HP-bar style)
+// ════════════════════════════════════════════════════
+
+function drawProgress(progress) {
+  const bx = 12;
+  const by = H - 8;
+  const bw = W - 24;
+  const bh = 4;
+
+  // Border
+  X.fillStyle = P.gray;
+  X.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+  X.fillStyle = P.black;
+  X.fillRect(bx, by, bw, bh);
+
+  // Fill with segments
+  const fw = Math.floor(bw * progress);
+  for (let i = 0; i < fw; i++) {
+    const bright = (i % 8 < 6);
+    X.fillStyle = bright ?
+      (progress >= 1 ? P.grass4 : P.gold) :
+      (progress >= 1 ? P.grass2 : P.gold2);
+    X.fillRect(bx + i, by, 1, bh);
+  }
+  // Shine on top pixel row
+  if (fw > 0) {
+    X.fillStyle = progress >= 1 ? '#88e888' : '#f8f078';
+    for (let i = 0; i < fw; i += 3) {
+      X.fillRect(bx + i, by, 1, 1);
+    }
+  }
+}
+
+// ════════════════════════════════════════════════════
+// RESULTS PANEL (Zelda inventory/item screen style)
+// ════════════════════════════════════════════════════
+
+function drawResults() {
+  const bx = 8;
+  const by = 20;
+  const bw = W - 16;
+  const bh = 82;
+
+  // Outer border (gold)
+  X.fillStyle = P.textBrd;
+  X.fillRect(bx, by, bw, bh);
+  // Inner
+  X.fillStyle = P.textBg;
+  X.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
+  // Double border
+  X.fillStyle = P.textBrd;
+  X.fillRect(bx + 1, by + 1, bw - 2, 1);
+  X.fillRect(bx + 1, by + bh - 2, bw - 2, 1);
+  X.fillRect(bx + 1, by + 1, 1, bh - 2);
+  X.fillRect(bx + bw - 2, by + 1, 1, bh - 2);
+
+  X.font = '8px monospace';
+
+  // Title with plane icon
+  X.fillStyle = P.gold;
+  X.fillText('\u2708 REZULTATE', bx + 10, by + 14);
+
+  // Divider line
+  X.fillStyle = P.hudLine;
+  X.fillRect(bx + 6, by + 18, bw - 12, 1);
+
+  // Flight results
+  X.fillStyle = P.white;
+  X.fillText('1. 5-12 Mai  516\u20ac', bx + 8, by + 30);
+  X.fillText('2. 2-9  Mai  540\u20ac', bx + 8, by + 42);
+  X.fillText('3. 25Apr-2Mai568\u20ac', bx + 8, by + 54);
+
+  // Best price badge
+  X.fillStyle = P.gold;
+  X.fillRect(bx + bw - 38, by + 62, 30, 10);
+  X.fillStyle = P.black;
+  X.font = '8px monospace';
+  X.fillText('BEST!', bx + bw - 36, by + 70);
+
+  // Accommodation hint
+  X.fillStyle = P.grass4;
+  X.font = '8px monospace';
+  X.fillText('\u{1F3E8} +cazare de la 45\u20ac', bx + 8, by + 76);
+}
+
+// ════════════════════════════════════════════════════
+// FLOATING PARTICLES (icons rising above agent)
+// ════════════════════════════════════════════════════
+
+const particles = [];
+
+function spawnParticle(type) {
+  particles.push({
     type,
-    x: agent.x + (Math.random() - 0.5) * 40,
-    y: agent.y - 20 - Math.random() * 10,
-    vy: -0.3 - Math.random() * 0.2,
-    life: 60,
-    maxLife: 60,
+    x: agent.x + 4 + (Math.random() - 0.5) * 30,
+    y: agent.y - 5 - Math.random() * 8,
+    vy: -0.4 - Math.random() * 0.3,
+    life: 50,
+    maxLife: 50,
   });
 }
 
-function drawMiniPlane(x, y, alpha) {
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = PAL.white;
-  ctx.fillRect(x, y, 5, 1);
-  ctx.fillRect(x+1, y-1, 1, 3);
-  ctx.fillRect(x+4, y-1, 1, 2);
-  ctx.fillStyle = PAL.gold;
-  ctx.fillRect(x+2, y-1, 1, 1);
-  ctx.globalAlpha = 1;
-}
+function drawParticle(p) {
+  const a = p.life / p.maxLife;
+  X.globalAlpha = a;
+  const px = Math.round(p.x);
+  const py = Math.round(p.y);
 
-function drawMiniHouse(x, y, alpha) {
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = PAL.roof;
-  ctx.fillRect(x+1, y, 3, 1);
-  ctx.fillRect(x, y+1, 5, 1);
-  ctx.fillStyle = PAL.wall;
-  ctx.fillRect(x, y+2, 5, 3);
-  ctx.fillStyle = PAL.treeTrunk;
-  ctx.fillRect(x+2, y+3, 1, 2);
-  ctx.globalAlpha = 1;
-}
-
-function drawMiniStar(x, y, alpha) {
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = PAL.gold;
-  ctx.fillRect(x+1, y, 1, 1);
-  ctx.fillRect(x, y+1, 3, 1);
-  ctx.fillRect(x+1, y+2, 1, 1);
-  ctx.globalAlpha = 1;
-}
-
-// ═══════════════════════════════════════════
-// TEXT BOX (Zelda-style dialog box)
-// ═══════════════════════════════════════════
-function drawTextBox(text, subText) {
-  const bx = 4;
-  const by = 4;
-  const bw = GW - 8;
-  const bh = subText ? 30 : 22;
-
-  // Border
-  ctx.fillStyle = PAL.textBorder;
-  ctx.fillRect(bx, by, bw, bh);
-  // Inner
-  ctx.fillStyle = PAL.textBg;
-  ctx.fillRect(bx+1, by+1, bw-2, bh-2);
-
-  // Text
-  ctx.fillStyle = PAL.white;
-  ctx.font = '5px monospace';
-  ctx.fillText(text, bx + 5, by + 10);
-
-  if (subText) {
-    ctx.fillStyle = PAL.gold;
-    ctx.fillText(subText, bx + 5, by + 22);
+  if (p.type === 'plane') {
+    // Mini airplane
+    X.fillStyle = P.white;
+    X.fillRect(px, py, 6, 1);
+    X.fillRect(px + 2, py - 1, 1, 3);
+    X.fillRect(px + 5, py - 1, 1, 2);
+    X.fillStyle = P.gold;
+    X.fillRect(px + 3, py - 1, 1, 1);
+  } else if (p.type === 'house') {
+    // Mini house
+    X.fillStyle = '#d88830';
+    X.fillRect(px + 1, py, 4, 1);
+    X.fillRect(px, py + 1, 6, 1);
+    X.fillStyle = P.wall1;
+    X.fillRect(px, py + 2, 6, 4);
+    X.fillStyle = P.door;
+    X.fillRect(px + 2, py + 4, 2, 2);
+  } else {
+    // Star / sparkle
+    X.fillStyle = P.gold;
+    X.fillRect(px + 1, py, 1, 1);
+    X.fillRect(px, py + 1, 3, 1);
+    X.fillRect(px + 1, py + 2, 1, 1);
   }
+  X.globalAlpha = 1;
 }
 
-// ═══════════════════════════════════════════
-// SPEECH BUBBLE (small, pixel-perfect)
-// ═══════════════════════════════════════════
-function drawSpeechBubble(x, y, text) {
-  ctx.font = '5px monospace';
-  const tw = ctx.measureText(text).width;
-  const bw = tw + 6;
-  const bh = 10;
-  const bx = Math.max(1, Math.min(x - bw/2, GW - bw - 1));
-  const by = y - bh - 3;
+// ════════════════════════════════════════════════════
+// AGENT STATE
+// ════════════════════════════════════════════════════
 
-  // Bubble
-  ctx.fillStyle = PAL.white;
-  ctx.fillRect(bx, by, bw, bh);
-  // Border
-  ctx.fillStyle = PAL.black;
-  ctx.fillRect(bx, by-1, bw, 1);
-  ctx.fillRect(bx, by+bh, bw, 1);
-  ctx.fillRect(bx-1, by, 1, bh);
-  ctx.fillRect(bx+bw, by, 1, bh);
-  // Triangle
-  ctx.fillStyle = PAL.white;
-  ctx.fillRect(x-1, by+bh, 3, 1);
-  ctx.fillRect(x, by+bh+1, 1, 1);
-  ctx.fillStyle = PAL.black;
-  ctx.fillRect(x-2, by+bh, 1, 1);
-  ctx.fillRect(x+2, by+bh, 1, 1);
-  ctx.fillRect(x-1, by+bh+1, 1, 1);
-  ctx.fillRect(x+1, by+bh+1, 1, 1);
-  ctx.fillRect(x, by+bh+2, 1, 1);
+const agent = {
+  x: 72, y: 80,      // pixel position (top-left of sprite)
+  dir: 0,            // 0=down, 1=left, 2=up, 3=right
+  walkFrame: 0,
+  walkTimer: 0,
+  targetX: 72, targetY: 80,
+  moving: false,
+  bounce: 0,
+  phase: -1,         // -1=idle, 0..N=search phases
+  speechText: '',
+  speechTimer: 0,
+};
 
-  // Text
-  ctx.fillStyle = PAL.black;
-  ctx.fillText(text, bx + 3, by + 7);
-}
+// Waypoints for the search animation
+const WAYPOINTS = {
+  center: { x: 72, y: 72 },
+  airport: { x: 68, y: 52 },
+  hotel: { x: 68, y: 88 },
+};
 
-// ═══════════════════════════════════════════
-// PROGRESS BAR (Zelda HP style)
-// ═══════════════════════════════════════════
-function drawProgressBar(progress, label) {
-  const bx = 20;
-  const by = GH - 14;
-  const bw = GW - 40;
-  const bh = 5;
-
-  // Label
-  ctx.fillStyle = PAL.white;
-  ctx.font = '5px monospace';
-  ctx.fillText(label, bx, by - 3);
-
-  // Bar border
-  ctx.fillStyle = PAL.gray;
-  ctx.fillRect(bx-1, by-1, bw+2, bh+2);
-  ctx.fillStyle = PAL.black;
-  ctx.fillRect(bx, by, bw, bh);
-
-  // Fill with hearts/segments
-  const fillW = Math.floor(bw * progress);
-  const segW = 6;
-  for (let i = 0; i < fillW; i += segW) {
-    const w = Math.min(segW - 1, fillW - i);
-    ctx.fillStyle = progress >= 1 ? PAL.bgLight : PAL.gold;
-    ctx.fillRect(bx + i, by, w, bh);
-    ctx.fillStyle = progress >= 1 ? PAL.bg : PAL.goldDark;
-    ctx.fillRect(bx + i, by + bh - 1, w, 1);
-  }
-}
-
-// ═══════════════════════════════════════════
-// SEARCH SIMULATION
-// ═══════════════════════════════════════════
+// Search phases
 const PHASES = [
-  { msg: '✈ Caut zboruri...', sub: 'Wizz Air OTP → LPA', dur: 180, type: 'plane' },
-  { msg: '💰 Compar prețuri...', sub: '106 combinații', dur: 120, type: 'star' },
-  { msg: '🏠 Caut cazări...', sub: 'Airbnb Maspalomas', dur: 150, type: 'house' },
-  { msg: '✓ Gata!', sub: '516€ cel mai ieftin!', dur: 999999, type: 'star' },
+  { msg: '\u2708 Caut zboruri...', sub: 'Wizz Air OTP \u2192 LPA', dur: 200, type: 'plane', wp: 'airport' },
+  { msg: '\uD83D\uDCB0 Compar preturi...', sub: '106 combinatii', dur: 140, type: 'star', wp: 'center' },
+  { msg: '\uD83C\uDFE8 Caut cazari...', sub: 'Airbnb Maspalomas', dur: 180, type: 'house', wp: 'hotel' },
+  { msg: '\u2714 Gata!', sub: 'Am gasit oferte!', dur: 999999, type: 'star', wp: 'center' },
 ];
 
 let searchTimer = 0;
 let searchProgress = 0;
 let searchRunning = false;
 
+function say(text) {
+  agent.speechText = text;
+  agent.speechTimer = 80;
+}
+
+function walkTo(px, py) {
+  agent.targetX = Math.max(16, Math.min(px, W - 32));
+  agent.targetY = Math.max(20, Math.min(py, H - 24));
+  agent.moving = true;
+}
+
 function startSearch() {
   if (searchRunning) return;
   searchRunning = true;
   searchTimer = 0;
-  agent.searchPhase = 0;
-  agent.busy = true;
+  agent.phase = 0;
+  searchProgress = 0;
   say('Hai sa caut!');
+  // Walk to first waypoint
+  const wp = WAYPOINTS[PHASES[0].wp];
+  walkTo(wp.x, wp.y);
 }
 
-function updateSearch() {
-  if (!searchRunning || agent.searchPhase < 0) return;
-
-  searchTimer++;
-  const phase = PHASES[agent.searchPhase];
-  const phaseProgress = Math.min(searchTimer / phase.dur, 1);
-  searchProgress = (agent.searchPhase + phaseProgress) / PHASES.length;
-
-  // Spawn floating items
-  if (agent.searchPhase < 3 && Math.random() < 0.04) {
-    spawnItem(phase.type);
-  }
-
-  if (searchTimer >= phase.dur && agent.searchPhase < PHASES.length - 1) {
-    agent.searchPhase++;
-    searchTimer = 0;
-
-    if (agent.searchPhase === 3) {
-      searchProgress = 1;
-      say('Am gasit oferte!');
-      // Celebration particles
-      for (let i = 0; i < 8; i++) spawnItem('star');
-    } else if (agent.searchPhase === 2) {
-      say('Acum cazari...');
-    }
-  }
+function resetSearch() {
+  searchRunning = false;
+  agent.phase = -1;
+  searchProgress = 0;
+  searchTimer = 0;
+  say('Gata de lucru!');
+  walkTo(WAYPOINTS.center.x, WAYPOINTS.center.y);
 }
 
-// ═══════════════════════════════════════════
-// RESULT PANEL (Zelda inventory style)
-// ═══════════════════════════════════════════
-function drawResults() {
-  if (agent.searchPhase !== 3) return;
+// ════════════════════════════════════════════════════
+// UPDATE LOOP
+// ════════════════════════════════════════════════════
 
-  const bx = 8;
-  const by = 8;
-  const bw = GW - 16;
-  const bh = 50;
-
-  // Border (double)
-  ctx.fillStyle = PAL.textBorder;
-  ctx.fillRect(bx, by, bw, bh);
-  ctx.fillStyle = PAL.textBg;
-  ctx.fillRect(bx+2, by+2, bw-4, bh-4);
-  ctx.fillStyle = PAL.textBorder;
-  ctx.fillRect(bx+1, by+1, bw-2, 1);
-  ctx.fillRect(bx+1, by+bh-2, bw-2, 1);
-  ctx.fillRect(bx+1, by+1, 1, bh-2);
-  ctx.fillRect(bx+bw-2, by+1, 1, bh-2);
-
-  ctx.font = '5px monospace';
-
-  // Title
-  ctx.fillStyle = PAL.gold;
-  ctx.fillText('✈ REZULTATE', bx + 8, by + 12);
-
-  // Flights
-  ctx.fillStyle = PAL.white;
-  ctx.fillText('1. 5-12 Mai  516€', bx + 8, by + 22);
-  ctx.fillText('2. 2-9  Mai  540€', bx + 8, by + 30);
-  ctx.fillText('3. 25Apr-2Mai 568€', bx + 8, by + 38);
-
-  // Best badge
-  ctx.fillStyle = PAL.gold;
-  ctx.fillRect(bx + bw - 30, by + 42, 24, 7);
-  ctx.fillStyle = PAL.black;
-  ctx.fillText('BEST!', bx + bw - 28, by + 48);
-}
-
-// ═══════════════════════════════════════════
-// SAY (trigger speech bubble)
-// ═══════════════════════════════════════════
-function say(text) {
-  agent.speechText = text;
-  agent.speechTimer = 90;
-}
-
-// ═══════════════════════════════════════════
-// INPUT
-// ═══════════════════════════════════════════
-function handleTap(clientX, clientY) {
-  const rect = canvas.getBoundingClientRect();
-  const scaleX = GW / rect.width;
-  const scaleY = GH / rect.height;
-  const gx = (clientX - rect.left) * scaleX;
-  const gy = (clientY - rect.top) * scaleY;
-
-  const dx = gx - agent.x;
-  const dy = gy - agent.y;
-  const dist = Math.sqrt(dx*dx + dy*dy);
-
-  if (dist < 16) {
-    // Tapped on agent
-    agent.tapBounce = 8;
-
-    if (!searchRunning || agent.searchPhase === 3) {
-      if (agent.searchPhase === 3) {
-        // Reset
-        searchRunning = false;
-        agent.searchPhase = -1;
-        searchProgress = 0;
-        agent.busy = false;
-        say('Gata de lucru!');
-      } else {
-        startSearch();
-      }
-    } else {
-      const reactions = ['Lucrez!', 'Un moment...', 'Aproape!', 'Rabdare!'];
-      say(reactions[Math.floor(Math.random() * reactions.length)]);
-      spawnItem('star');
-    }
-  } else {
-    // Walk to position (clamped to walkable area)
-    const ty = Math.max(20, Math.min(gy, 110));
-    agent.targetX = Math.max(10, Math.min(gx, GW - 10));
-    agent.targetY = ty;
-    agent.hasTarget = true;
-  }
-}
-
-canvas.addEventListener('click', e => handleTap(e.clientX, e.clientY));
-canvas.addEventListener('touchstart', e => {
-  e.preventDefault();
-  handleTap(e.touches[0].clientX, e.touches[0].clientY);
-}, { passive: false });
-
-// ═══════════════════════════════════════════
-// UPDATE
-// ═══════════════════════════════════════════
 function update() {
   frame++;
 
-  // Tap bounce decay
-  if (agent.tapBounce > 0) agent.tapBounce *= 0.85;
+  // Bounce decay
+  if (agent.bounce > 0.5) agent.bounce *= 0.85;
+  else agent.bounce = 0;
 
-  // Speech timer
+  // Speech decay
   if (agent.speechTimer > 0) agent.speechTimer--;
 
   // Walking
-  if (agent.hasTarget) {
+  if (agent.moving) {
     const dx = agent.targetX - agent.x;
     const dy = agent.targetY - agent.y;
-    const dist = Math.sqrt(dx*dx + dy*dy);
+    const dist = Math.sqrt(dx * dx + dy * dy);
 
-    if (dist > 2) {
-      const speed = 0.8;
+    if (dist > 1.5) {
+      const speed = 0.7;
       agent.x += (dx / dist) * speed;
       agent.y += (dy / dist) * speed;
-      agent.walking = true;
       agent.walkTimer++;
-
       if (agent.walkTimer % 10 === 0) agent.walkFrame = 1 - agent.walkFrame;
 
-      // Determine direction
+      // Direction
       if (Math.abs(dx) > Math.abs(dy)) {
-        agent.dir = dx > 0 ? 'right' : 'left';
+        agent.dir = dx > 0 ? 3 : 1; // right : left
       } else {
-        agent.dir = dy > 0 ? 'down' : 'up';
+        agent.dir = dy > 0 ? 0 : 2; // down : up
       }
     } else {
-      agent.hasTarget = false;
-      agent.walking = false;
-      agent.dir = 'down';
+      agent.moving = false;
+      agent.walkFrame = 0;
+      agent.dir = 0;
     }
   }
 
-  // Floating items
-  for (let i = floatingItems.length - 1; i >= 0; i--) {
-    const item = floatingItems[i];
-    item.y += item.vy;
-    item.life--;
-    if (item.life <= 0) floatingItems.splice(i, 1);
+  // Search logic
+  if (searchRunning && agent.phase >= 0 && agent.phase < PHASES.length) {
+    searchTimer++;
+    const ph = PHASES[agent.phase];
+    const phProg = Math.min(searchTimer / ph.dur, 1);
+    searchProgress = (agent.phase + phProg) / PHASES.length;
+
+    // Spawn particles
+    if (agent.phase < PHASES.length - 1 && Math.random() < 0.05) {
+      spawnParticle(ph.type);
+    }
+
+    // Phase complete?
+    if (searchTimer >= ph.dur && agent.phase < PHASES.length - 1) {
+      agent.phase++;
+      searchTimer = 0;
+
+      if (agent.phase === PHASES.length - 1) {
+        // Done!
+        searchProgress = 1;
+        say('Am gasit oferte!');
+        for (let i = 0; i < 10; i++) spawnParticle('star');
+      } else {
+        const msgs = ['Acum verific...', 'Un moment...', 'Aproape!'];
+        say(msgs[agent.phase - 1] || 'Continui...');
+      }
+
+      // Walk to next waypoint
+      const wp = WAYPOINTS[PHASES[agent.phase].wp];
+      walkTo(wp.x, wp.y);
+    }
   }
 
-  updateSearch();
+  // Particles update
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.y += p.vy;
+    p.x += Math.sin(frame * 0.1 + i) * 0.2;
+    p.life--;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
 }
 
-// ═══════════════════════════════════════════
-// DRAW
-// ═══════════════════════════════════════════
+// ════════════════════════════════════════════════════
+// DRAW LOOP
+// ════════════════════════════════════════════════════
+
 function draw() {
   // Clear
-  ctx.fillStyle = PAL.black;
-  ctx.fillRect(0, 0, GW, GH);
+  X.fillStyle = P.black;
+  X.fillRect(0, 0, W, H);
 
   // Draw tilemap
-  for (let ty = 0; ty < TILEMAP.length; ty++) {
-    for (let tx = 0; tx < TILEMAP[ty].length; tx++) {
-      drawTile(TILEMAP[ty][tx], tx, ty);
+  for (let ty = 0; ty < MAP.length; ty++) {
+    for (let tx = 0; tx < MAP[ty].length; tx++) {
+      drawTile(MAP[ty][tx], tx, ty);
     }
   }
 
-  // Draw floating items (behind agent)
-  floatingItems.forEach(item => {
-    const alpha = item.life / item.maxLife;
-    if (item.type === 'plane') drawMiniPlane(item.x, item.y, alpha);
-    else if (item.type === 'house') drawMiniHouse(item.x, item.y, alpha);
-    else drawMiniStar(item.x, item.y, alpha);
-  });
-
-  // Draw agent
-  const bounce = Math.round(agent.tapBounce);
-  const sprite = agent.walking && agent.walkFrame === 1 ? SPRITE_DOWN_W1 :
-                 (agent.dir === 'right' || agent.dir === 'left') ? SPRITE_RIGHT :
-                 SPRITE_DOWN;
-  const flip = agent.dir === 'left';
+  // Draw particles (behind agent)
+  particles.forEach(p => drawParticle(p));
 
   // Agent shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ctx.fillRect(agent.x - 4, agent.y + 14, 8, 2);
+  X.fillStyle = 'rgba(0,0,0,0.25)';
+  const sx = Math.round(agent.x) + 3;
+  const sy = Math.round(agent.y) + 14;
+  X.fillRect(sx, sy, 10, 2);
 
-  drawSprite(sprite, Math.round(agent.x) - 6, Math.round(agent.y) - 8 - bounce, flip);
+  // Agent sprite
+  const bounce = Math.round(agent.bounce);
+  let spr;
+  let flip = false;
 
-  // Busy indicator (magnifying glass orbiting)
-  if (agent.busy && agent.searchPhase < 3) {
-    const orbitX = agent.x + Math.cos(frame * 0.1) * 12;
-    const orbitY = agent.y - 4 + Math.sin(frame * 0.1) * 8;
-    ctx.fillStyle = PAL.gold;
-    ctx.fillRect(orbitX, orbitY, 3, 3);
-    ctx.fillRect(orbitX+3, orbitY+3, 1, 1);
+  switch (agent.dir) {
+    case 0: spr = agent.walkFrame ? SPR_D1 : SPR_D0; break;
+    case 1: spr = SPR_R0; flip = true; break;
+    case 2: spr = SPR_U0; break;
+    case 3: spr = SPR_R0; break;
+    default: spr = SPR_D0;
+  }
+  drawSprite(spr, Math.round(agent.x), Math.round(agent.y) - bounce, flip);
+
+  // Busy indicator: magnifying glass orbiting
+  if (searchRunning && agent.phase >= 0 && agent.phase < PHASES.length - 1) {
+    const ox = agent.x + 8 + Math.cos(frame * 0.12) * 14;
+    const oy = agent.y + 4 + Math.sin(frame * 0.12) * 10;
+    // Magnifying glass
+    X.fillStyle = P.gold;
+    X.fillRect(ox, oy, 4, 4);
+    X.fillRect(ox + 1, oy - 1, 2, 1);
+    X.fillRect(ox - 1, oy + 1, 1, 2);
+    X.fillRect(ox + 4, oy + 1, 1, 2);
+    X.fillRect(ox + 1, oy + 4, 2, 1);
+    X.fillStyle = P.gold2;
+    X.fillRect(ox + 4, oy + 4, 2, 2);
+    // Glass interior
+    X.fillStyle = P.water4;
+    X.fillRect(ox + 1, oy + 1, 2, 2);
   }
 
   // Speech bubble
   if (agent.speechTimer > 0) {
-    drawSpeechBubble(Math.round(agent.x), Math.round(agent.y) - 12 - bounce, agent.speechText);
+    drawBubble(agent.speechText);
   }
 
-  // UI overlays
-  if (searchRunning && agent.searchPhase >= 0 && agent.searchPhase < 3) {
-    const phase = PHASES[agent.searchPhase];
-    drawTextBox(phase.msg, phase.sub);
-    drawProgressBar(searchProgress, '');
+  // HUD (always on top)
+  drawHUD();
+
+  // UI overlays based on search state
+  if (searchRunning && agent.phase >= 0 && agent.phase < PHASES.length - 1) {
+    const ph = PHASES[agent.phase];
+    drawDialog(ph.msg, ph.sub);
+    drawProgress(searchProgress);
   }
 
-  if (agent.searchPhase === 3) {
+  if (agent.phase === PHASES.length - 1) {
     drawResults();
-    drawProgressBar(1, '');
   }
 
-  // Idle hint
-  if (!searchRunning && agent.searchPhase < 0) {
-    if (Math.sin(frame * 0.06) > 0) {
-      ctx.fillStyle = PAL.gold;
-      ctx.font = '5px monospace';
-      const hintText = '▼ Atinge agentul!';
-      const hw = ctx.measureText(hintText).width;
-      ctx.fillText(hintText, (GW - hw) / 2, 12);
+  // Idle hint (blinking)
+  if (!searchRunning && agent.phase < 0) {
+    if (Math.sin(frame * 0.08) > 0.2) {
+      X.fillStyle = P.gold;
+      X.font = '8px monospace';
+      const hint = '\u25BC Atinge agentul!';
+      const hw = X.measureText(hint).width;
+      X.fillText(hint, (W - hw) / 2, H - 4);
     }
   }
 }
 
-// ═══════════════════════════════════════════
+// ════════════════════════════════════════════════════
+// INPUT (tap/click)
+// ════════════════════════════════════════════════════
+
+function handleTap(cx, cy) {
+  const rect = C.getBoundingClientRect();
+  const sx = W / rect.width;
+  const sy = H / rect.height;
+  const gx = (cx - rect.left) * sx;
+  const gy = (cy - rect.top) * sy;
+
+  // Distance to agent center
+  const ax = agent.x + 8;
+  const ay = agent.y + 8;
+  const dx = gx - ax;
+  const dy = gy - ay;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+
+  if (dist < 18) {
+    // Tapped on agent!
+    agent.bounce = 6;
+
+    if (!searchRunning && agent.phase < 0) {
+      startSearch();
+    } else if (agent.phase === PHASES.length - 1) {
+      resetSearch();
+    } else if (searchRunning) {
+      const reactions = ['Lucrez!', 'Un moment...', 'Aproape!', 'Rabdare!', 'Caut...'];
+      say(reactions[Math.floor(Math.random() * reactions.length)]);
+      spawnParticle('star');
+      agent.bounce = 8;
+    }
+  } else if (!searchRunning || agent.phase === PHASES.length - 1) {
+    // Walk to tapped position (only when idle or done)
+    walkTo(gx - 8, gy - 8);
+  }
+}
+
+C.addEventListener('click', e => handleTap(e.clientX, e.clientY));
+C.addEventListener('touchstart', e => {
+  e.preventDefault();
+  handleTap(e.touches[0].clientX, e.touches[0].clientY);
+}, { passive: false });
+
+// ════════════════════════════════════════════════════
 // GAME LOOP
-// ═══════════════════════════════════════════
+// ════════════════════════════════════════════════════
+
 function gameLoop() {
   update();
   draw();
   requestAnimationFrame(gameLoop);
 }
 
-say('Salut!');
+say('Salut, sef!');
 gameLoop();
 </script>
 </body>
